@@ -8,9 +8,12 @@ const packsUrl = String.fromEnvironment('PACKS_URL',
     defaultValue: 'https://raw.githubusercontent.com/omarmo46-max/glowpond-stickers/main');
 
 /// The only stickers shipped inside the app.
-const bundled = {'frog_chill','frog_front','frog_hop','frog_side','frog_snack','frog_turn','bloop_frozen','bloop_happy','bloop_lost','bloop_party','bloop_pipe','bloop_sad','bloop_sleepy','bloop_wink'};
+const bundled = {'bloop_happy','bloop_wink','bloop_laugh','bloop_love','bloop_surprised','bloop_shy','bloop_sad','bloop_party','frog_laugh','frog_cry','frog_love','frog_gg','frog_hype','frog_shock'};
 
-const packs = <String, List<String>>{}; // new downloadable packs go here
+const packs = <String, List<String>>{
+  'bloop': ['bloop_sleepy','bloop_frozen','bloop_lost','bloop_pipe'],
+  'frog': ['frog_tea','frog_cool','frog_dance','frog_facepalm','frog_sleep'],
+};
 
 Directory? _dir;
 

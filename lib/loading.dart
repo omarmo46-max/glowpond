@@ -57,8 +57,9 @@ class LilyLoader extends StatelessWidget {
 class Splash extends StatelessWidget {
   const Splash({super.key});
   @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: navy,
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: const BoxDecoration(color: navy,
+            image: DecorationImage(image: AssetImage('assets/art/pond.webp'), fit: BoxFit.cover)),
         child: Center(
           child: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),

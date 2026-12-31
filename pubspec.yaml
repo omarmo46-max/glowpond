@@ -23,4 +23,5 @@ flutter:
   assets:
     - assets/stickers/
     - assets/art/
+    - assets/art/f/
     - assets/sounds/

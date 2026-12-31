@@ -68,6 +68,7 @@ class _ProgressState extends State<Progress> {
             border: Border.all(width: 6, color: levels[at].$3)),
         child: Avatar(s.avatar, size: 100, photo: s.photo),
       ),
+      Image.asset('assets/art/level_$at.webp', width: 96, height: 96, semanticLabel: levels[at].$2),
       Text('${levels[at].$2}, Glow $glow'),
       if (next != null) Container(
         height: 8, width: 220, margin: const EdgeInsets.all(8),

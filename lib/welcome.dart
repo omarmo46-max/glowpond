@@ -59,13 +59,20 @@ class _WelcomeState extends ConsumerState<Welcome> {
   }
 
   @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
+  Widget build(BuildContext context) => CupertinoTheme(
+        // The night photo needs light text even in light mode.
+        data: CupertinoTheme.of(context).copyWith(brightness: Brightness.dark),
+        child: DecoratedBox(
+        decoration: const BoxDecoration(color: navy,
+            image: DecorationImage(image: AssetImage('assets/art/pond.webp'), fit: BoxFit.cover)),
+        child: CupertinoPageScaffold(
+        backgroundColor: const Color(0x55000000),
         child: SafeArea(child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-            const Appear(_bloopId, child: Center(child: Bloop(size: 140, mood: Mood.party))),
-            const Text('Glowpond', textAlign: TextAlign.center, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
-            Text(t(context, 'Jump in. The water glows.', 'اقفز، فالماء يتوهج.'), textAlign: TextAlign.center),
+            const Appear(_bloopId, child: Center(child: Bloop(size: 180))),
+            const Text('Glowpond', textAlign: TextAlign.center, style: TextStyle(color: CupertinoColors.white, fontSize: 36, fontWeight: FontWeight.w800)),
+            Text(t(context, 'Jump in. The water glows.', 'اقفز، فالماء يتوهج.'), textAlign: TextAlign.center, style: const TextStyle(color: CupertinoColors.white)),
             const SizedBox(height: 28),
             if (_googleWorksHere) ...[
               CupertinoButton(
@@ -85,7 +92,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
                   child: Text(t(context, 'I have an account', 'لدي حساب'))),
           ]),
         ))),
-      );
+      )));
 }
 
 /// A new Google account still needs a username, a birthday and the rules.
