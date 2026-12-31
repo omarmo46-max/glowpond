@@ -1,3 +1,5 @@
+import { flood } from './safety';
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Auth, Db, str, userOf, vanishAt } from './core';
@@ -103,8 +105,10 @@ export class ChatApi {
       reactions: m.reactions.map((x) => x.emoji) }));
   }
 
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('chat/:room')
   async send(@Req() r: any, @Param('room') room: string, @Body() b: any) {
+    flood(r.userId, `chat:${room}`, b.text, 3);
     const { ids, thread } = await this.access(r.userId, room);
     if (thread && !thread.accepted) {
       if (thread.fromId !== r.userId) throw new ForbiddenException('Accept the request first');

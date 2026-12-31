@@ -10,7 +10,9 @@ import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
+import 'consent.dart';
 import 'device.dart';
+import 'sticker_store.dart';
 import 'errors.dart';
 import 'email.dart';
 import 'extras_pages.dart';
@@ -153,7 +155,10 @@ class _AppState extends ConsumerState<GlowpondApp> {
           ? const Splash()
           : ref.watch(storeProvider).user == null
               ? const Welcome()
-              : const DeepLinks(child: Shell()),
+              : ConsentGate(
+                  key: ValueKey(ref.watch(storeProvider).user),
+                  onDecline: () => signOut(ref.read(storeProvider)),
+                  child: const DeepLinks(child: Shell())),
     );
   }
 }
@@ -347,6 +352,7 @@ class Settings extends ConsumerWidget {
             t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
             t(context, 'Explore', 'استكشاف'): const Explore(),
             t(context, 'Community rules', 'قواعد المجتمع'): const InfoPage.rules(),
+            t(context, 'Sticker store', 'متجر الملصقات'): const StickerStore(),
             t(context, 'Privacy', 'الخصوصية'): const InfoPage.privacy(),
             if (online && ref.watch(storeProvider).user != null) t(context, 'Inbox', 'الوارد'): const Inbox(),
             if (online && ref.watch(storeProvider).user != null)

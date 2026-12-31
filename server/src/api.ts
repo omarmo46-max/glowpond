@@ -1,3 +1,4 @@
+import { flood } from './safety';
 import { createHash } from 'crypto';
 import { prove, Proof, Provider } from './providers';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
@@ -271,8 +272,10 @@ export class ContentApi {
       _count: { awards: p._count.awards } }));
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('ponds/:pond/posts') @UseGuards(Auth)
   async create(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
+    flood(r.userId, 'post', b.text);
     if ((await this.db.pond.findUnique({ where: { name: pondId } }))?.closed) throw new ForbiddenException('This pond is closed to new posts');
     const need = (await this.db.pond.findUnique({ where: { name: pondId } }))?.minGlow ?? 0;
     if (need > 0 && (await glowOf(this.db, r.userId)) < need) throw new ForbiddenException(`You need ${need} Glow to post here`);
@@ -398,8 +401,10 @@ export class ContentApi {
       ...(c.deleted ? { text: '', effects: [], sticker: null, video: null, image: null, userFlair: null, isMod: false, author: { username: '[deleted]', avatar: [], photo: null, nameFx: null, frame: 0 } } : {}) }));
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('posts/:id/comments') @UseGuards(Auth)
   async comment(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    flood(r.userId, `comment:${postId}`, b.text);
     if ((await this.post(postId, r.userId)).locked) throw new ForbiddenException('Comments are locked');
     const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);

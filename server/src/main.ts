@@ -16,6 +16,7 @@ import { ModApi } from './mod';
 import { MediaApi } from './media';
 import { SearchApi } from './search';
 import { BotsApi } from './bots';
+import { ConsentApi, retention } from './safety';
 import { Admin, AdminApi, ErrorApi, PublicAdminApi } from './admin';
 import { CoauthorApi } from './coauthor';
 import { GiftApi } from './gifts';
@@ -29,7 +30,7 @@ import { ContestApi } from './contests';
     // With REDIS_URL the rate limits are shared between servers and survive restarts.
     storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
   })],
-  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, LinkedApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi, ErrorApi, PublicAdminApi],
+  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, LinkedApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi, ErrorApi, PublicAdminApi, ConsentApi],
   providers: [Db, Auth, Live, Admin, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 class App {}
@@ -41,6 +42,8 @@ async function start() {
   for (const name of ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
     await db.pond.upsert({ where: { name }, create: { name }, update: {} });
   await purge(db);
+  await retention(db);
+  setInterval(() => retention(db).catch(console.error), 6 * 60 * 60 * 1000);
   await purgeMessages(db);
   setInterval(() => purgeMessages(db).catch(console.error), 10 * 60 * 1000);
   setInterval(() => purge(db).catch(console.error), 60 * 60 * 1000);

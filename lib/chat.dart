@@ -56,7 +56,7 @@ class _ChatsState extends ConsumerState<Chats> {
       navigationBar: CupertinoNavigationBar(
         middle: Text(t(context, 'Chat', 'الدردشة')),
         trailing: online && s.user != null
-            ? CupertinoButton(padding: EdgeInsets.zero, onPressed: load, child: const Icon(CupertinoIcons.refresh))
+            ? CupertinoButton(padding: EdgeInsets.zero, onPressed: load, child: Icon(CupertinoIcons.refresh, semanticLabel: t(context, 'Retry', 'إعادة المحاولة')))
             : null,
       ),
       child: SafeArea(child: s.user == null
@@ -612,7 +612,7 @@ class _RoomState extends ConsumerState<Room> {
                         }),
                     child: Icon(CupertinoIcons.paperclip, semanticLabel: t(context, 'Send a file', 'ابعت ملف'))),
             ]),
-            suffix: CupertinoButton(onPressed: () => send(input.text), child: const Icon(CupertinoIcons.paperplane_fill)))),
+            suffix: CupertinoButton(onPressed: () => send(input.text), child: Icon(CupertinoIcons.paperplane_fill, semanticLabel: t(context, 'Send', 'إرسال'))))),
       ])),
     );
   }

@@ -39,6 +39,7 @@ model User {
   status      String    @default("")
   suspendedAt DateTime?
   complaints  Complaint[]
+  consents    Consent[]
   renamedAt   DateTime?
   dmPolicy    String    @default("all") // all, following, none
   resetCode    ResetCode?
@@ -441,4 +442,12 @@ model AdminLog {
   action    String
   target    String
   createdAt DateTime @default(now())
+}
+
+model Consent {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version   Int
+  createdAt DateTime @default(now())
+  @@id([userId, version])
 }
