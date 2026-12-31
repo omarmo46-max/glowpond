@@ -20,6 +20,28 @@ class SavedPage extends ConsumerStatefulWidget {
 class _SavedState extends ConsumerState<SavedPage> {
   var cache = <String, dynamic>{};
   var query = '';
+  String? folder; // null shows everything
+
+  Future<void> move(String id) async {
+    final names = {for (final v in cache.values) if (v['folder'] != null) v['folder'] as String};
+    final field = TextEditingController(text: cache[id]?['folder'] ?? '');
+    final name = await showCupertinoDialog<String>(
+        context: context,
+        builder: (d) => CupertinoAlertDialog(
+              title: Text(t(d, 'Folder', 'المجلد')),
+              content: Column(children: [
+                CupertinoTextField(controller: field, maxLength: 30, placeholder: t(d, 'Name, empty to remove', 'الاسم، فارغ للإزالة')),
+                for (final n in names) CupertinoButton(onPressed: () => Navigator.pop(d, n), child: Text(n)),
+              ]),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d), child: Text(t(d, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d, field.text.trim()), child: Text(t(d, 'Save', 'حفظ'))),
+              ],
+            ));
+    if (name == null || !mounted) return;
+    setState(() => cache[id]?['folder'] = name.isEmpty ? null : name);
+    await store();
+  }
   late final String key = 'saved_${ref.read(storeProvider).user}';
 
   String idOf(Post p) => p.id ?? '${p.pond}|${p.author}|${p.text}';
@@ -42,6 +64,7 @@ class _SavedState extends ConsumerState<SavedPage> {
         cache[idOf(p)] = {
           'pond': p.pond, 'author': p.author, 'text': p.text,
           'spans': [for (final s in p.fx) [s.start, s.end, s.fx.name]],
+          'folder': cache[idOf(p)]?['folder'],
         };
       } else {
         cache.remove(idOf(p));
@@ -66,6 +89,7 @@ class _SavedState extends ConsumerState<SavedPage> {
     final shown = cache.entries.where((e) =>
         live[e.key]?.saved != false &&
         !s.blocked.contains(e.value['author']) &&
+        (folder == null || e.value['folder'] == folder) &&
         '${e.value['text']} ${e.value['pond']} ${e.value['author']}'.toLowerCase().contains(query.toLowerCase()));
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Saved', 'المحفوظات'))),
@@ -74,6 +98,12 @@ class _SavedState extends ConsumerState<SavedPage> {
           CupertinoSearchTextField(
               placeholder: t(context, 'Search saved posts', 'ابحث في المحفوظات'),
               onChanged: (v) => setState(() => query = v)),
+          Wrap(children: [
+            for (final name in {for (final v in cache.values) if (v['folder'] != null) v['folder'] as String})
+              CupertinoButton(
+                  onPressed: () => setState(() => folder = folder == name ? null : name),
+                  child: Text(folder == name ? '✓ $name' : '📁 $name')),
+          ]),
           if (shown.isEmpty)
             Padding(
               padding: const EdgeInsets.all(32),
@@ -92,6 +122,11 @@ class _SavedState extends ConsumerState<SavedPage> {
                       style: const TextStyle(color: pink, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   FxText(e.value['text'], [for (final x in e.value['spans']) Span(x[0], x[1], Fx.values.byName(x[2]))]),
+                  CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      alignment: AlignmentDirectional.centerEnd,
+                      onPressed: () => move(e.key),
+                      child: Text(e.value['folder'] == null ? t(context, 'Add to folder', 'أضف لمجلد') : '📁 ${e.value['folder']}')),
                   CupertinoButton(
                       padding: EdgeInsets.zero,
                       alignment: AlignmentDirectional.centerEnd,

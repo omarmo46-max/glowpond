@@ -15,6 +15,22 @@ export const purge = (db: Db) => db.user.deleteMany({ where: { deleteAt: { lte: 
 export class AccountApi {
   constructor(private db: Db) {}
 
+  /** Needs the password. The new address starts unverified and old codes stop working. */
+  @Post('email')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async email(@Req() r: any, @Body() b: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    const email = str(b.email, 200, 5).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new BadRequestException('Enter a valid email');
+    // 400, not 401: the app signs the person out on 401.
+    if (!(await argon2.verify(u.password, str(b.password, 128)))) throw new BadRequestException('The password is wrong');
+    if (email === u.email) return { ok: true };
+    if (await this.db.user.findUnique({ where: { email } })) throw new BadRequestException('This email is already used');
+    await this.db.user.update({ where: { id: u.id }, data: { email, verified: false } });
+    await this.db.resetCode.deleteMany({ where: { userId: u.id } });
+    return { ok: true };
+  }
+
   @Get('export')
   export(@Req() r: any) {
     return this.db.user.findUniqueOrThrow({
