@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
@@ -87,7 +88,8 @@ class Room extends ConsumerStatefulWidget {
 
 class _RoomState extends ConsumerState<Room> {
   final input = TextEditingController();
-  var messages = <(String, String, String?)>[]; // newest first
+  var messages = <(String, String, String?, String, String)>[]; // author, text, id, quote, time; newest first
+  (String, String, String?, String, String)? replying;
   WebSocket? socket;
   String? typist;
   Timer? hide, retry;
@@ -132,8 +134,13 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> load() => sync(context, () async {
         final r = await api('chat/${widget.room}') as List;
-        if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'])]);
+        if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'], m['quote'] ?? '', clock(m['at']))]);
       });
+
+  String clock(String? at) {
+    final d = DateTime.tryParse(at ?? '')?.toLocal() ?? DateTime.now();
+    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
 
   Future<void> connect() async {
     if (!online) return;
@@ -176,12 +183,17 @@ class _RoomState extends ConsumerState<Room> {
     final typedText = v == input.text;
     if (!online) {
       if (typedText) input.clear();
-      setState(() => messages.insert(0, (ref.read(storeProvider).user!, text, null)));
+      final q = replying == null ? '' : '${replying!.$1}: ${replying!.$2}';
+      setState(() {
+        messages.insert(0, (ref.read(storeProvider).user!, text, null, q, clock(null)));
+        replying = null;
+      });
       return;
     }
     sending = true;
     await sync(context, () async {
-      await api('chat/${widget.room}', {'text': text});
+      await api('chat/${widget.room}', {'text': text, if (replying?.$3 != null) 'replyTo': replying!.$3});
+      if (mounted) setState(() => replying = null);
       // Cleared only once sent, so a failure never loses the message.
       if (mounted && typedText && input.text == v) input.clear();
       await load();
@@ -189,22 +201,43 @@ class _RoomState extends ConsumerState<Room> {
     sending = false;
   }
 
-  Future<void> report(String id) => showCupertinoModalPopup<void>(
-        context: context,
-        builder: (c) => CupertinoActionSheet(
+  Future<void> actions((String, String, String?, String, String) m, bool mine) {
+    HapticFeedback.mediumImpact();
+    return showCupertinoModalPopup<void>(
+      context: context,
+      builder: (c) {
+        Widget item(String label, VoidCallback run, {bool danger = false}) => CupertinoActionSheetAction(
+            isDestructiveAction: danger,
+            onPressed: () {
+              Navigator.pop(c);
+              run();
+            },
+            child: Text(label));
+        return CupertinoActionSheet(
           actions: [
-            CupertinoActionSheetAction(
-                isDestructiveAction: true,
-                onPressed: () {
-                  Navigator.pop(c);
-                  sync(context, () => api('messages/$id/report', {}));
-                },
-                child: Text(t(c, 'Report message', 'الإبلاغ عن الرسالة')))
+            item(t(c, 'Reply', 'رد'), () => setState(() => replying = m)),
+            item(t(c, 'Copy', 'نسخ'), () => Clipboard.setData(ClipboardData(text: m.$2))),
+            if (mine)
+              item(t(c, 'Delete', 'حذف'), () {
+                if (m.$3 == null) {
+                  setState(() => messages.remove(m));
+                } else {
+                  sync(context, () async {
+                    await api('messages/${m.$3}/delete', {});
+                    await load();
+                  });
+                }
+              }, danger: true),
+            if (!mine && m.$3 != null)
+              item(t(c, 'Report message', 'الإبلاغ عن الرسالة'),
+                  () => sync(context, () => api('messages/${m.$3}/report', {})), danger: true),
           ],
           cancelButton: CupertinoActionSheetAction(
               onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
-        ),
-      );
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -230,22 +263,37 @@ class _RoomState extends ConsumerState<Room> {
                   Align(
                     alignment: m.$1 == me ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                     child: GestureDetector(
-                      onLongPress: m.$3 == null || m.$1 == me ? null : () => report(m.$3!),
+                      onLongPress: () => actions(m, m.$1 == me),
                       child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: violet.withValues(alpha: .3), borderRadius: BorderRadius.circular(18)),
-                      // A message that is exactly ":name:" of a known sticker is drawn as one.
-                      child: ribbo.any((n) => m.$2 == ':$n:')
-                          ? Column(children: [
-                              if (m.$1 != me) Text(m.$1),
-                              Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
-                            ])
-                          : Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
-                    )),
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                            color: violet.withValues(alpha: m.$1 == me ? .45 : .25), borderRadius: BorderRadius.circular(18)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          if (m.$4.isNotEmpty)
+                            Text('↩ ${m.$4}', maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: teal, fontSize: 12)),
+                          // A message that is exactly ":name:" of a known sticker is drawn as one.
+                          if (ribbo.any((n) => m.$2 == ':$n:')) ...[
+                            if (m.$1 != me) Text(m.$1),
+                            Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
+                          ] else
+                            Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
+                          Text(m.$5, style: const TextStyle(fontSize: 10, color: CupertinoColors.systemGrey)),
+                        ]),
+                      ),
+                    ),
                   ),
               ])),
         if (typist != null) TypingBubbles(typist!),
+        if (replying != null)
+          Row(children: [
+            const SizedBox(width: 16),
+            Expanded(child: Text('↩ ${replying!.$1}: ${replying!.$2}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: teal))),
+            CupertinoButton(onPressed: () => setState(() => replying = null),
+                child: const Icon(CupertinoIcons.xmark_circle_fill, semanticLabel: 'Cancel reply')),
+          ]),
         if (!request) Padding(padding: const EdgeInsets.all(8), child: CupertinoTextField(
             controller: input, onSubmitted: send, onChanged: typed, maxLength: 2000,
             prefix: CupertinoButton(

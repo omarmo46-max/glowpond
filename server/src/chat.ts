@@ -80,7 +80,7 @@ export class ChatApi {
       where: { room }, orderBy: { createdAt: 'desc' }, take: 100,
       include: { author: { select: { username: true } } },
     });
-    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text }));
+    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt }));
   }
 
   @Post('chat/:room')
@@ -95,8 +95,24 @@ export class ChatApi {
       const blocks = await this.db.block.count({ where: { OR: people.map((p) => ({ blockerId: { in: ids }, blocked: p.username })) } });
       if (blocks) throw new ForbiddenException('Messages are blocked');
     }
-    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000) } });
+    // The quote is built here from a message of the same room, so it cannot be faked.
+    const to = b.replyTo ? await this.db.message.findFirst({
+      where: { id: str(b.replyTo, 60), room }, include: { author: { select: { username: true } } } }) : null;
+    const quote = to ? `${to.author.username}: ${to.text}`.slice(0, 120) : '';
+    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000), quote } });
     this.live.push(ids, room);
+    return { ok: true };
+  }
+
+  @Post('messages/:id/delete')
+  async remove(@Req() r: any, @Param('id') id: string) {
+    const m = await this.db.message.findUnique({ where: { id } });
+    if (!m || m.authorId !== r.userId) throw new NotFoundException();
+    const { ids } = await this.access(r.userId, m.room);
+    // A reported message stays so moderators can still review it.
+    if (await this.db.messageReport.count({ where: { messageId: id } })) throw new ForbiddenException('This message is under review');
+    await this.db.message.delete({ where: { id } });
+    this.live.push(ids, m.room);
     return { ok: true };
   }
 

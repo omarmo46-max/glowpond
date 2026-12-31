@@ -139,6 +139,7 @@ model Message {
   room      String
   authorId  String
   text      String
+  quote     String   @default("")
   createdAt DateTime @default(now())
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   @@index([room, createdAt])
