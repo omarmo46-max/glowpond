@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'extras_pages.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -134,6 +135,8 @@ class Explore extends ConsumerWidget {
         section(t(context, 'Discover', 'اكتشف'), [
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
+          link(t(context, 'Post templates', 'قوالب المنشورات'), const Templates()),
+          link(t(context, 'Missions and badges', 'المهام والشارات'), const Achievements()),
           if (posts.isNotEmpty)
             CupertinoListTile(
                 title: Text(t(context, 'Surprise me', 'فاجئني')),

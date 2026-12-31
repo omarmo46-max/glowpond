@@ -5,6 +5,7 @@ import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
+import 'extras_pages.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,7 +141,7 @@ class _ShellState extends State<Shell> {
       (CupertinoIcons.chat_bubble_2_fill, t(context, 'Chat', 'الدردشة')),
       (CupertinoIcons.gear_solid, t(context, 'Settings', 'الإعدادات')),
     ];
-    const pages = [Feed(), Search(), Profile(), Chats(), Settings()];
+    const pages = [DesktopShortcuts(child: Feed()), Search(), Profile(), Chats(), Settings()];
     if (MediaQuery.sizeOf(context).width < 700) {
       return CupertinoTabScaffold(
         tabBar: CupertinoTabBar(items: [
