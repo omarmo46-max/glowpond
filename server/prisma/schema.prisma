@@ -11,6 +11,8 @@ enum Role {
   MEMBER
 }
 model User {
+  giftsSent   Gift[]   @relation("giftFrom")
+  giftsGot    Gift[]   @relation("giftTo")
   id          String   @id @default(cuid())
   username    String   @unique
   email       String   @unique
@@ -327,4 +329,17 @@ model Session {
   lastAt    DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@index([userId, lastAt])
+}
+
+model Gift {
+  id        String   @id @default(cuid())
+  fromId    String
+  toId      String
+  gift      String
+  createdAt DateTime @default(now())
+  from      User     @relation("giftFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to        User     @relation("giftTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([toId])
+  @@index([fromId, createdAt])
 }

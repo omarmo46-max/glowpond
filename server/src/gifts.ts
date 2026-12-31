@@ -1,0 +1,49 @@
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Auth, Db, glowOf, notify, str } from './core';
+
+/** System gifts only. id, emoji, Glow needed. Glow is never spent. */
+const GIFTS: [string, string, number][] = [
+  ['rose', '🌹', 0], ['tulip', '🌷', 0], ['daisy', '🌼', 0],
+  ['sunflower', '🌻', 10], ['blossom', '🌸', 10], ['bear_brown', '🧸', 10],
+  ['hibiscus', '🌺', 50], ['bouquet', '💐', 50], ['bear_pink', '🧸', 50], ['chocolate', '🍫', 50], ['balloon', '🎈', 50],
+  ['lotus', '🪷', 200], ['bear_blue', '🧸', 200], ['bear_violet', '🧸', 200], ['cake', '🎂', 200],
+  ['bear_gold', '🧸', 1000], ['crown', '👑', 1000], ['diamond', '💎', 1000],
+];
+
+@Controller('gifts')
+@UseGuards(Auth)
+export class GiftApi {
+  constructor(private db: Db) {}
+
+  @Get(':username')
+  async list(@Req() r: any, @Param('username') username: string) {
+    const u = await this.db.user.findUnique({ where: { username } });
+    if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
+    const [glow, got] = await Promise.all([
+      glowOf(this.db, r.userId),
+      this.db.gift.groupBy({ by: ['gift'], where: { toId: u.id }, _count: { _all: true } }),
+    ]);
+    const count = new Map(got.map((g) => [g.gift, g._count._all]));
+    return { glow, gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
+  }
+
+  @Post(':username')
+  async send(@Req() r: any, @Param('username') username: string, @Body() b: any) {
+    const gift = GIFTS.find((g) => g[0] === str(b.gift, 20));
+    if (!gift) throw new BadRequestException('No such gift');
+    const [me, u] = await Promise.all([
+      this.db.user.findUniqueOrThrow({ where: { id: r.userId } }),
+      this.db.user.findUnique({ where: { username } }),
+    ]);
+    if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
+    if (u.id === me.id) throw new BadRequestException('You cannot gift yourself');
+    if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: u.username }, { blockerId: u.id, blocked: me.username }] } }))
+      throw new ForbiddenException('You cannot send this person a gift');
+    if ((await glowOf(this.db, me.id)) < gift[2]) throw new ForbiddenException(`You need ${gift[2]} Glow for this gift`);
+    const today = await this.db.gift.count({ where: { fromId: me.id, createdAt: { gt: new Date(Date.now() - 864e5) } } });
+    if (today >= 10) throw new HttpException('10 gifts a day is the limit', 429);
+    await this.db.gift.create({ data: { fromId: me.id, toId: u.id, gift: gift[0] } });
+    await notify(this.db, u.id, me.id, 'gift');
+    return { ok: true };
+  }
+}

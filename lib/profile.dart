@@ -1,3 +1,4 @@
+import 'gifts.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,6 +102,10 @@ class _UserPageState extends ConsumerState<UserPage> {
                 child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'])))))),
         const SizedBox(height: 8),
         Text('${level.$2} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
+        if (online && info.isNotEmpty)
+          CupertinoButton(
+              onPressed: () => Navigator.push(context, CupertinoPageRoute(builder: (_) => GiftsPage(name, own: own))),
+              child: Text(own ? t(context, '🎁 My gifts', '🎁 هداياي') : t(context, '🎁 Send a gift', '🎁 ابعت هدية'))),
         if ((info['bio'] ?? '') != '') Text(info['bio'], textAlign: TextAlign.center),
         if (info.isNotEmpty)
           Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
