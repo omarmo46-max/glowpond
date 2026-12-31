@@ -142,6 +142,7 @@ model Message {
   authorId  String
   text      String
   quote     String   @default("")
+  editedAt  DateTime?
   reactions MessageReaction[]
   createdAt DateTime @default(now())
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)

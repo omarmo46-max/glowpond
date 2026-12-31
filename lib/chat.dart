@@ -98,6 +98,7 @@ class Room extends ConsumerStatefulWidget {
 class _RoomState extends ConsumerState<Room> {
   final input = TextEditingController();
   var messages = <(String, String, String?, String, String, String)>[]; // author, text, id, quote, time, reactions; newest first
+  var editedIds = <String>{};
   (String, String, String?, String, String, String)? replying;
   WebSocket? socket;
   String? typist;
@@ -190,6 +191,7 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> load() => sync(context, () async {
         final r = await api('chat/${widget.room}') as List;
+        if (mounted) setState(() => editedIds = {for (final m in r) if (m['edited'] == true) m['id'] as String});
         if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'], m['quote'] ?? '', clock(m['at']), summary(m['reactions']))]);
       });
 
@@ -280,6 +282,30 @@ class _RoomState extends ConsumerState<Room> {
     sending = false;
   }
 
+  Future<void> editMessage((String, String, String?, String, String, String) m) async {
+    final field = TextEditingController(text: m.$2);
+    final text = await showCupertinoDialog<String>(
+        context: context,
+        builder: (d) => CupertinoAlertDialog(
+              title: Text(t(d, 'Edit message', 'تعديل الرسالة')),
+              content: CupertinoTextField(controller: field, maxLines: 4, minLines: 1, maxLength: 2000, autofocus: true),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d), child: Text(t(d, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d, field.text.trim()), child: Text(t(d, 'Save', 'حفظ'))),
+              ],
+            ));
+    if (text == null || text.isEmpty || text == m.$2 || !mounted) return;
+    if (m.$3 == null) {
+      final i = messages.indexOf(m);
+      if (i >= 0) setState(() => messages[i] = (m.$1, text, null, m.$4, m.$5, m.$6));
+      return;
+    }
+    await sync(context, () async {
+      await api('messages/${m.$3}/edit', {'text': text});
+      await load();
+    });
+  }
+
   Future<void> actions((String, String, String?, String, String, String) m, bool mine) {
     Haptics.mediumImpact();
     return showCupertinoModalPopup<void>(
@@ -309,6 +335,8 @@ class _RoomState extends ConsumerState<Room> {
             item(t(c, 'Save', 'حفظ'), () => save('${m.$1}: ${m.$2}')),
             item(t(c, 'Pin', 'تثبيت'), () => pin('${m.$1}: ${m.$2}')),
             if (online) item(t(c, 'Forward', 'إعادة توجيه'), () => forward(m.$2)),
+            if (mine && !(m.$2.startsWith(':') && m.$2.endsWith(':')))
+              item(t(c, 'Edit', 'تعديل'), () => editMessage(m)),
             if (mine)
               item(t(c, 'Delete', 'حذف'), () {
                 if (m.$3 == null) {
@@ -389,6 +417,9 @@ class _RoomState extends ConsumerState<Room> {
                           ] else
                             Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
                           if (hasShortLink(m.$2)) const LinkWarning(),
+                          if (editedIds.contains(m.$3))
+                            Text(t(context, 'edited', 'مُعدّلة'),
+                                style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
                           if (m.$6.isNotEmpty) Text(m.$6, style: const TextStyle(fontSize: 15)),
                           Text(m.$5, style: const TextStyle(fontSize: 10, color: CupertinoColors.systemGrey)),
                         ]),

@@ -80,7 +80,7 @@ export class ChatApi {
       where: { room }, orderBy: { createdAt: 'desc' }, take: 100,
       include: { author: { select: { username: true } }, reactions: true },
     });
-    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt,
+    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt, edited: m.editedAt != null,
       reactions: m.reactions.map((x) => x.emoji) }));
   }
 
@@ -117,6 +117,23 @@ export class ChatApi {
     const old = await this.db.messageReaction.findUnique({ where: { messageId_userId: key } });
     if (old?.emoji === emoji) await this.db.messageReaction.delete({ where: { messageId_userId: key } });
     else await this.db.messageReaction.upsert({ where: { messageId_userId: key }, create: { ...key, emoji }, update: { emoji } });
+    this.live.push(ids, m.room);
+    return { ok: true };
+  }
+
+  @Post('messages/:id/edit')
+  async edit(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const m = await this.db.message.findUnique({ where: { id } });
+    if (!m || m.authorId !== r.userId) throw new NotFoundException();
+    const { ids, thread } = await this.access(r.userId, m.room);
+    if (thread) {
+      const people = await this.db.user.findMany({ where: { id: { in: ids } } });
+      const blocks = await this.db.block.count({ where: { OR: people.map((p) => ({ blockerId: { in: ids }, blocked: p.username })) } });
+      if (blocks) throw new ForbiddenException('Messages are blocked');
+    }
+    // A reported message keeps the text that was reported.
+    if (await this.db.messageReport.count({ where: { messageId: id } })) throw new ForbiddenException('This message is under review');
+    await this.db.message.update({ where: { id }, data: { text: str(b.text, 2000), editedAt: new Date() } });
     this.live.push(ids, m.room);
     return { ok: true };
   }
