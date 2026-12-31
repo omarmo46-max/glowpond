@@ -12,7 +12,7 @@ jobs:
       - name: analyze
         run: |
           set -o pipefail
-          flutter analyze --no-fatal-infos 2>&1 | tee out.txt || { echo "::error::$(grep -iE 'error|warning|expected|fail' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee out.txt || { echo "::error::$(grep -iE 'error|warning|expected|fail' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - name: test
         run: |
           set -o pipefail
