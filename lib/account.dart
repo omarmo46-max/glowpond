@@ -13,6 +13,7 @@ import 'profile.dart';
 import 'progress.dart';
 import 'session.dart';
 import 'theme.dart';
+import 'tools.dart';
 
 class SignUp extends ConsumerStatefulWidget {
   const SignUp({super.key});
@@ -333,6 +334,13 @@ class _SearchState extends ConsumerState<Search> {
                   onPressed: () => open(PostList('#${e.key}', (p) => hashtags(p.text).contains(e.key))),
                   child: Text('#${e.key}')),
           ]),
+        if (q.isEmpty)
+          CupertinoListTile(
+              leading: const Icon(CupertinoIcons.compass_fill),
+              title: Text(t(context, 'Explore and tools', 'استكشاف وأدوات')),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute<void>(builder: (_) => const Tools()))),
         if (q.isEmpty && recent.isNotEmpty)
           Wrap(children: [
             for (final words in recent)

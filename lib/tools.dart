@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'bloop.dart';
+import 'circle.dart';
 import 'discover.dart';
 import 'feed.dart';
 import 'models.dart';
@@ -94,6 +95,7 @@ class Tools extends ConsumerWidget {
         }, CupertinoIcons.person_add_solid),
       ]),
       const DiscoverSection(),
+      const CircleSection(),
       CupertinoListSection.insetGrouped(children: [
         toggle('Comfortable reading', 'قراءة مريحة', 'reading'),
         toggle('Break reminder every 30 minutes', 'تذكير بالراحة كل 30 دقيقة', 'break'),
