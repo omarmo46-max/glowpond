@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'account.dart';
 import 'api.dart';
 import 'bloop.dart';
@@ -17,6 +18,30 @@ const _bloopId = Object(); // Expando keys cannot be strings.
 bool get _googleWorksHere =>
     kIsWeb || const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
+bool get _appleWorksHere =>
+    !kIsWeb && const {TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
+
+/// Signs in with a provider token and asks for the two-step code when the account has one.
+Future<void> _social(BuildContext context, String path, Map<String, dynamic> body, Store store) async {
+  try {
+    await signIn(path, body, store);
+  } catch (e) {
+    if (!'$e'.contains('two-factor') || !context.mounted) rethrow;
+    var code = '';
+    final ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+              title: Text(t(c, 'Two-step code', 'رمز التحقق بخطوتين')),
+              content: CupertinoTextField(autofocus: true, onChanged: (v) => code = v),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Continue', 'متابعة'))),
+              ],
+            ));
+    if (ok == true) await signIn(path, {...body, 'totp': code}, store);
+  }
+}
+
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => page));
 
@@ -29,27 +54,28 @@ class Welcome extends ConsumerStatefulWidget {
 class _WelcomeState extends ConsumerState<Welcome> {
   var busy = false;
 
-  Future<void> google() async {
-    if (!online || (_clientId.isEmpty && _serverId.isEmpty)) {
-      toast(context, t(context, 'Google sign-in is not set up yet', 'دخول جوجل لم يتم إعداده بعد'));
+  /// Runs a provider's sheet, then signs in or asks for the missing profile.
+  Future<void> provider(String path, Future<String?> Function() token) async {
+    if (!online) {
+      toast(context, t(context, 'This needs the server', 'هذا يحتاج تشغيل السيرفر'));
       return;
     }
     setState(() => busy = true);
     try {
-      final account = await GoogleSignIn(
-        clientId: _clientId.isEmpty ? null : _clientId,
-        serverClientId: _serverId.isEmpty ? null : _serverId,
-        scopes: const ['email'],
-      ).signIn();
-      final idToken = (await account?.authentication)?.idToken;
+      final idToken = await token();
       if (idToken == null || !mounted) return;
-      final r = await api('auth/google', {'idToken': idToken});
-      if (!mounted) return;
-      if (r['needsProfile'] == true) {
-        _open(context, _FinishGoogle(idToken));
-      } else {
-        await signIn('auth/google', {'idToken': idToken}, ref.read(storeProvider));
+      final store = ref.read(storeProvider);
+      try {
+        final r = await api(path, {'idToken': idToken});
+        if (!mounted) return;
+        if (r['needsProfile'] == true) {
+          _open(context, _FinishSocial(path, idToken));
+          return;
+        }
+      } catch (e) {
+        if (!'$e'.contains('two-factor')) rethrow;
       }
+      if (mounted) await _social(context, path, {'idToken': idToken}, store);
     } catch (e) {
       debugPrint('$e');
       if (mounted) toast(context, t(context, 'Sign-in failed. Try again.', 'فشل الدخول. حاول مرة أخرى.'));
@@ -57,6 +83,26 @@ class _WelcomeState extends ConsumerState<Welcome> {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  Future<void> google() async {
+    if (_clientId.isEmpty && _serverId.isEmpty) {
+      toast(context, t(context, 'Google sign-in is not set up yet', 'دخول جوجل لم يتم إعداده بعد'));
+      return;
+    }
+    await provider('auth/google', () async {
+      final account = await GoogleSignIn(
+        clientId: _clientId.isEmpty ? null : _clientId,
+        serverClientId: _serverId.isEmpty ? null : _serverId,
+        scopes: const ['email'],
+      ).signIn();
+      return (await account?.authentication)?.idToken;
+    });
+  }
+
+  Future<void> apple() => provider('auth/apple', () async {
+        final c = await SignInWithApple.getAppleIDCredential(scopes: [AppleIDAuthorizationScopes.email]);
+        return c.identityToken;
+      });
 
   @override
   Widget build(BuildContext context) => CupertinoTheme(
@@ -83,6 +129,15 @@ class _WelcomeState extends ConsumerState<Welcome> {
                       : Text(t(context, 'Continue with Google', 'المتابعة بحساب جوجل'), style: const TextStyle(color: navy))),
               const SizedBox(height: 12),
             ],
+            if (_appleWorksHere) ...[
+              SignInWithAppleButton(
+                  text: t(context, 'Continue with Apple', 'المتابعة بحساب Apple'),
+                  style: SignInWithAppleButtonStyle.white,
+                  onPressed: () {
+                    if (!busy) apple();
+                  }),
+              const SizedBox(height: 12),
+            ],
             CupertinoButton.filled(
                 onPressed: () => _open(context, const SignUp()),
                 child: Text(t(context, 'Sign up with email', 'إنشاء حساب بالإيميل'))),
@@ -95,15 +150,16 @@ class _WelcomeState extends ConsumerState<Welcome> {
       )));
 }
 
-/// A new Google account still needs a username, a birthday and the rules.
-class _FinishGoogle extends ConsumerStatefulWidget {
-  const _FinishGoogle(this.idToken);
+/// A new Google or Apple account still needs a username, a birthday and the rules.
+class _FinishSocial extends ConsumerStatefulWidget {
+  const _FinishSocial(this.path, this.idToken);
+  final String path;
   final String idToken;
   @override
-  ConsumerState<_FinishGoogle> createState() => _FinishState();
+  ConsumerState<_FinishSocial> createState() => _FinishState();
 }
 
-class _FinishState extends ConsumerState<_FinishGoogle> {
+class _FinishState extends ConsumerState<_FinishSocial> {
   var name = '';
   DateTime? birth;
   var agreed = false;
@@ -137,7 +193,7 @@ class _FinishState extends ConsumerState<_FinishGoogle> {
           onPressed: ready
               ? () async {
                   try {
-                    await signIn('auth/google', {'idToken': widget.idToken, 'username': name,
+                    await _social(context, widget.path, {'idToken': widget.idToken, 'username': name,
                         'birthDate': birth!.toIso8601String()}, ref.read(storeProvider));
                     if (context.mounted) Navigator.pop(context);
                   } catch (e) {
@@ -151,4 +207,27 @@ class _FinishState extends ConsumerState<_FinishGoogle> {
       ])),
     );
   }
+}
+
+/// A short celebration right after signing in. A tap skips it.
+class Celebrate extends StatelessWidget {
+  const Celebrate(this.user, {super.key, required this.onDone});
+  final String user;
+  final VoidCallback onDone;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onDone,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(color: navy,
+              image: DecorationImage(image: AssetImage('assets/art/pond.webp'), fit: BoxFit.cover)),
+          child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const BloopArt('party', size: 260),
+            const SizedBox(height: 16),
+            DefaultTextStyle(
+              style: const TextStyle(color: CupertinoColors.white, fontSize: 26, fontWeight: FontWeight.w800),
+              child: Text(t(context, 'Welcome to the pond, $user!', 'أهلاً بك في البركة يا $user!'), textAlign: TextAlign.center),
+            ),
+          ])),
+        ),
+      );
 }

@@ -11,8 +11,7 @@ class Bloop extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) =>
-      // There is no surprised artwork yet.
-      BloopArt(mood == Mood.surprised ? 'happy' : mood.name, size: size);
+      BloopArt(mood.name, size: size);
 }
 
 /// The rendered mascot with a motion that fits its feeling.
@@ -22,8 +21,8 @@ class BloopArt extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
-    if (name == 'happy') return _Frames(_wave, size: size);
-    if (name == 'wink') return _Frames(_wink, size: size);
+    final frames = _anims[name];
+    if (frames != null) return _Frames(frames, size: size);
     final image = Image.asset('assets/art/$name.webp',
         width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: 'Bloop $name');
     return Loop(builder: (v) {
@@ -45,6 +44,16 @@ class BloopArt extends StatelessWidget {
 // (frame file, milliseconds): idle, blink, then a wave or a wink.
 const _wave = [('20', 1400), ('11', 80), ('12', 110), ('11', 80), ('20', 900), ('21', 130), ('22', 170), ('23', 170), ('22', 170), ('23', 350), ('21', 130)];
 const _wink = [('00', 1100), ('01', 80), ('02', 450), ('03', 600), ('01', 80)];
+
+final _anims = <String, List<(String, int)>>{
+  'happy': _wave,
+  'wink': _wink,
+  'sad': [('sad0', 900), ('sad1', 300), ('sad2', 250), ('sad3', 600)],
+  'sleepy': [('sleepy0', 700), ('sleepy1', 700), ('sleepy2', 700), ('sleepy3', 900)],
+  'party': [('party0', 200), ('party1', 130), ('party2', 260), ('party3', 130)],
+  'surprised': [('surprised0', 700), ('surprised1', 150), ('surprised2', 250), ('surprised3', 900)],
+  'typing': [('typing0', 350), ('typing1', 350), ('typing2', 350), ('typing3', 500)],
+};
 
 class _Frames extends StatefulWidget {
   const _Frames(this.frames, {required this.size});

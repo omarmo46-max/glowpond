@@ -394,6 +394,7 @@ class _RoomState extends ConsumerState<Room> {
                     ),
                   ),
               ])),
+        if (typist != null) const BloopArt('typing', size: 56),
         if (typist != null) TypingBubbles(typist!),
         if (replying != null)
           Row(children: [

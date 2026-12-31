@@ -11,7 +11,7 @@ const packsUrl = String.fromEnvironment('PACKS_URL',
 const bundled = {'bloop_happy','bloop_wink','bloop_laugh','bloop_love','bloop_surprised','bloop_shy','bloop_sad','bloop_party','frog_laugh','frog_cry','frog_love','frog_gg','frog_hype','frog_shock'};
 
 const packs = <String, List<String>>{
-  'bloop': ['bloop_sleepy','bloop_frozen','bloop_lost','bloop_pipe'],
+  'bloop': ['bloop_typing', 'bloop_tea', 'bloop_cool', 'bloop_dance', 'bloop_facepalm', 'bloop_cry', 'bloop_hype', 'bloop_shock', 'bloop_glow', 'bloop_sleepy','bloop_frozen','bloop_lost','bloop_pipe'],
   'frog': ['frog_blink','frog_tea','frog_cool','frog_dance','frog_facepalm','frog_sleep'],
 };
 

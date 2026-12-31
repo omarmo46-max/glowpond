@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'welcome.dart';
 import 'packs.dart';
 import 'dart:ui';
@@ -50,6 +51,13 @@ class _AppState extends ConsumerState<GlowpondApp> {
   bool splash = true;
   final nav = GlobalKey<NavigatorState>();
   String? lastUser;
+  String? celebrating; // set only by a sign-in made now, never by a restored session
+  Timer? party;
+
+  void endParty() {
+    party?.cancel();
+    if (mounted) setState(() => celebrating = null);
+  }
   @override
   void initState() {
     super.initState();
@@ -72,6 +80,12 @@ class _AppState extends ConsumerState<GlowpondApp> {
     if (lastUser != null && user == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => nav.currentState?.popUntil((r) => r.isFirst));
     }
+    if (!splash && lastUser == null && user != null) {
+      celebrating = user;
+      party?.cancel();
+      party = Timer(const Duration(milliseconds: 3200), endParty);
+    }
+    if (user == null) celebrating = null;
     lastUser = user;
     return CupertinoApp(
       navigatorKey: nav,
@@ -85,7 +99,10 @@ class _AppState extends ConsumerState<GlowpondApp> {
       builder: (c, child) => MediaQuery(
         data: MediaQuery.of(c).copyWith(
             disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c)),
-        child: child!,
+        child: Stack(fit: StackFit.expand, children: [
+          child!,
+          if (celebrating != null) Celebrate(celebrating!, onDone: endParty),
+        ]),
       ),
       home: splash
           ? const Splash()

@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, createPublicKey, verify } from 'crypto';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
@@ -41,7 +41,29 @@ export class AuthApi {
     const g: any = res.ok ? await res.json() : null;
     if (!g || !allowed.includes(g.aud) || String(g.email_verified) !== 'true'
         || !['accounts.google.com', 'https://accounts.google.com'].includes(g.iss)) throw new UnauthorizedException();
-    const email = String(g.email).toLowerCase();
+    return this.social(String(g.email), b);
+  }
+
+  /** Verifies Apple's signed identity token against Apple's public keys. */
+  @Post('apple')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async apple(@Body() b: any) {
+    const allowed = (process.env.APPLE_CLIENT_IDS ?? '').split(',').filter(Boolean);
+    const [head, claims, sig] = str(b.idToken, 4000, 20).split('.');
+    const read = (x: string) => { try { return JSON.parse(Buffer.from(x ?? '', 'base64url').toString()); } catch { return {}; } };
+    const h = read(head), c = read(claims);
+    const res = await fetch('https://appleid.apple.com/auth/keys');
+    const jwk = res.ok ? ((await res.json()) as any).keys.find((k: any) => k.kid === h.kid) : null;
+    if (!jwk || h.alg !== 'RS256' || !verify('RSA-SHA256', Buffer.from(`${head}.${claims}`),
+          createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(sig ?? '', 'base64url'))
+        || c.iss !== 'https://appleid.apple.com' || !allowed.includes(c.aud) || !(c.exp * 1000 > Date.now())
+        || !c.email || String(c.email_verified) !== 'true') throw new UnauthorizedException();
+    return this.social(String(c.email), b);
+  }
+
+  /** The provider proved the email: sign in, or create the account once the profile is complete. */
+  private async social(address: string, b: any) {
+    const email = address.toLowerCase();
     let u = await this.db.user.findUnique({ where: { email } });
     if (u && !u.verified) {
       // Whoever registered this address never proved it was theirs: lock them out.
