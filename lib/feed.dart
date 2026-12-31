@@ -172,6 +172,11 @@ class PostCard extends ConsumerWidget {
                     return;
                   }
                   s.change(() => joined ? s.joined.remove(post.pond) : s.joined.add(post.pond));
+                  // Joining is worth a small celebration.
+                  if (!joined) {
+                    fireflies(context);
+                    toast(context, t(context, 'Welcome to p/${post.pond}!', 'أهلاً بك في p/${post.pond}!'));
+                  }
                   sync(context, () => api('ponds/${post.pond}/${joined ? 'leave' : 'join'}', {}));
                 },
                 child: Text(joined ? t(context, 'Joined', 'منضم') : t(context, 'Join', 'انضم'))),
