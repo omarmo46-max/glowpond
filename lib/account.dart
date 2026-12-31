@@ -13,7 +13,7 @@ import 'profile.dart';
 import 'progress.dart';
 import 'session.dart';
 import 'theme.dart';
-import 'tools.dart';
+import 'tools.dart' show Tools;
 
 class SignUp extends ConsumerStatefulWidget {
   const SignUp({super.key});
