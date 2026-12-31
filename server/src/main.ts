@@ -1,3 +1,4 @@
+import { LinkedApi } from './linked';
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
@@ -28,7 +29,7 @@ import { ContestApi } from './contests';
     // With REDIS_URL the rate limits are shared between servers and survive restarts.
     storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
   })],
-  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi],
+  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, LinkedApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi],
   providers: [Db, Auth, Live, Admin, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 class App {}

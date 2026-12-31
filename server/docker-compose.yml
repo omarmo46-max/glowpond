@@ -6,6 +6,13 @@ services:
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, retries: 20}
   redis:
     image: redis:7
+  backup:
+    image: postgres:17
+    environment: {PGPASSWORD: localdev}
+    volumes: [./backups:/backups, uploads:/uploads:ro, ./backup.sh:/backup.sh:ro]
+    command: ["sh", "/backup.sh"]
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
   api:
     build: .
     ports: ["127.0.0.1:3000:3000"]

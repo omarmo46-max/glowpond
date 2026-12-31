@@ -15,10 +15,10 @@ const _serverId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
 
 const _bloopId = Object(); // Expando keys cannot be strings.
 
-bool get _googleWorksHere =>
+bool get googleWorksHere =>
     kIsWeb || const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
-bool get _appleWorksHere =>
+bool get appleWorksHere =>
     !kIsWeb && const {TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
 /// Signs in with a provider token and asks for the two-step code when the account has one.
@@ -44,6 +44,20 @@ Future<void> _social(BuildContext context, String path, Map<String, dynamic> bod
 
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => page));
+
+/// Opens Google's sheet; null when the person closes it or it is not set up.
+Future<String?> googleToken() async {
+  if (_clientId.isEmpty && _serverId.isEmpty) return null;
+  final account = await GoogleSignIn(
+    clientId: _clientId.isEmpty ? null : _clientId,
+    serverClientId: _serverId.isEmpty ? null : _serverId,
+    scopes: const ['email'],
+  ).signIn();
+  return (await account?.authentication)?.idToken;
+}
+
+Future<String?> appleToken() async =>
+    (await SignInWithApple.getAppleIDCredential(scopes: [AppleIDAuthorizationScopes.email])).identityToken;
 
 class Welcome extends ConsumerStatefulWidget {
   const Welcome({super.key});
@@ -89,20 +103,10 @@ class _WelcomeState extends ConsumerState<Welcome> {
       toast(context, t(context, 'Google sign-in is not set up yet', 'دخول جوجل لم يتم إعداده بعد'));
       return;
     }
-    await provider('auth/google', () async {
-      final account = await GoogleSignIn(
-        clientId: _clientId.isEmpty ? null : _clientId,
-        serverClientId: _serverId.isEmpty ? null : _serverId,
-        scopes: const ['email'],
-      ).signIn();
-      return (await account?.authentication)?.idToken;
-    });
+    await provider('auth/google', googleToken);
   }
 
-  Future<void> apple() => provider('auth/apple', () async {
-        final c = await SignInWithApple.getAppleIDCredential(scopes: [AppleIDAuthorizationScopes.email]);
-        return c.identityToken;
-      });
+  Future<void> apple() => provider('auth/apple', appleToken);
 
   @override
   Widget build(BuildContext context) => CupertinoTheme(
@@ -120,7 +124,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
             const Text('Glowpond', textAlign: TextAlign.center, style: TextStyle(color: CupertinoColors.white, fontSize: 36, fontWeight: FontWeight.w800)),
             Text(t(context, 'Jump in. The water glows.', 'اقفز، فالماء يتوهج.'), textAlign: TextAlign.center, style: const TextStyle(color: CupertinoColors.white)),
             const SizedBox(height: 28),
-            if (_googleWorksHere) ...[
+            if (googleWorksHere) ...[
               CupertinoButton(
                   color: CupertinoColors.white,
                   onPressed: busy ? null : google,
@@ -129,7 +133,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
                       : Text(t(context, 'Continue with Google', 'المتابعة بحساب جوجل'), style: const TextStyle(color: navy))),
               const SizedBox(height: 12),
             ],
-            if (_appleWorksHere) ...[
+            if (appleWorksHere) ...[
               SignInWithAppleButton(
                   text: t(context, 'Continue with Apple', 'المتابعة بحساب Apple'),
                   style: SignInWithAppleButtonStyle.white,

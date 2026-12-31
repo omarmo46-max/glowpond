@@ -1,3 +1,4 @@
+import 'linked.dart';
 import 'app_lock.dart';
 import 'tools.dart';
 import 'motion.dart';
@@ -298,6 +299,13 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
+          if (online && ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                leading: const Icon(CupertinoIcons.link),
+                title: Text(t(context, 'Linked accounts', 'الحسابات المربوطة')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => const LinkedAccounts()))),
           if (ref.watch(storeProvider).user != null)
             CupertinoListTile(
                 leading: const Icon(CupertinoIcons.lock_fill),
