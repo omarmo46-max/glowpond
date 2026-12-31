@@ -1,3 +1,4 @@
+import 'welcome.dart';
 import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
@@ -54,8 +55,9 @@ class _AppState extends ConsumerState<GlowpondApp> {
       final s = ref.read(storeProvider);
       s.change(() => s.user = null);
     };
-    reload(ref.read(storeProvider));
-    Future.delayed(const Duration(milliseconds: 1400), () {
+    // Wait for the saved session so signed-in people never see the welcome flash.
+    final boot = reload(ref.read(storeProvider)).timeout(const Duration(seconds: 6), onTimeout: () {});
+    Future.wait([boot, Future<void>.delayed(const Duration(milliseconds: 1400))]).whenComplete(() {
       if (mounted) setState(() => splash = false);
     });
   }
@@ -76,7 +78,11 @@ class _AppState extends ConsumerState<GlowpondApp> {
             disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c)),
         child: child!,
       ),
-      home: splash ? const Splash() : const Shell(),
+      home: splash
+          ? const Splash()
+          : ref.watch(storeProvider).user == null && !ref.watch(guestProvider)
+              ? const Welcome()
+              : const Shell(),
     );
   }
 }

@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
-import { randomInt } from 'crypto';
+import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
@@ -26,6 +26,45 @@ export class AuthApi {
     try {
       const u = await this.db.user.create({ data: { username, email, password, birthDate } });
       return session(u.id);
+    } catch (e: any) {
+      if (e.code === 'P2002') throw new ConflictException('Username or email is taken');
+      throw e;
+    }
+  }
+
+  /** Signs in with a Google ID token. New people also send a username and birthday. */
+  @Post('google')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async google(@Body() b: any) {
+    const allowed = (process.env.GOOGLE_CLIENT_IDS ?? '').split(',').filter(Boolean);
+    const res = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(str(b.idToken, 4000, 20)));
+    const g: any = res.ok ? await res.json() : null;
+    if (!g || !allowed.includes(g.aud) || String(g.email_verified) !== 'true'
+        || !['accounts.google.com', 'https://accounts.google.com'].includes(g.iss)) throw new UnauthorizedException();
+    const email = String(g.email).toLowerCase();
+    let u = await this.db.user.findUnique({ where: { email } });
+    if (u && !u.verified) {
+      // Whoever registered this address never proved it was theirs: lock them out.
+      u = await this.db.user.update({ where: { id: u.id }, data: {
+        verified: true, password: await argon2.hash(randomBytes(32).toString('hex')),
+        totp: null, totpPending: null, recovery: [], tokenVersion: { increment: 1 } } });
+    }
+    if (u) {
+      await secondStep(this.db, u, b.totp);
+      if (u.deleteAt || u.pausedAt) await this.db.user.update({ where: { id: u.id }, data: { deleteAt: null, pausedAt: null } });
+      return session(u.id, u.tokenVersion);
+    }
+    if (!b.username) return { needsProfile: true };
+    const username = str(b.username, 20, 3).toLowerCase();
+    if (!/^[a-z0-9_]+$/.test(username)) throw new BadRequestException('Bad username');
+    const birthDate = new Date(b.birthDate);
+    const limit = new Date();
+    limit.setFullYear(limit.getFullYear() - 13);
+    if (!(birthDate <= limit)) throw new ForbiddenException('You must be 13 or older');
+    const password = await argon2.hash(randomBytes(32).toString('hex'));
+    try {
+      const made = await this.db.user.create({ data: { username, email, password, birthDate, verified: true } });
+      return session(made.id);
     } catch (e: any) {
       if (e.code === 'P2002') throw new ConflictException('Username or email is taken');
       throw e;
