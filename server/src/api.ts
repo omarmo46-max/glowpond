@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, link, publishAt, poll, session, sticker, str } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, link, publishAt, poll, session, sticker, str } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -168,7 +168,7 @@ export class ContentApi {
 
   private async post(id: string) {
     const p = await this.db.post.findUnique({ where: { id } });
-    if (!p || p.removed || p.createdAt > new Date()) throw new NotFoundException();
+    if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
     return p;
   }
 
@@ -208,7 +208,7 @@ export class ContentApi {
     const follows = await this.db.follow.findMany({ where: { followerId: u.id } });
     const blocks = await this.db.block.findMany({ where: { blockerId: u.id } });
     const hidden = await this.db.hidden.findMany({ where: { userId: u.id } });
-    return { hidden: hidden.map((x) => x.postId), verified: u.verified, admin: (process.env.ADMIN_IDS ?? '').split(',').includes(u.id), blocked: blocks.map((x) => x.blocked), commentVotes: Object.fromEntries(u.commentVotes.map((v) => [v.commentId, v.value])), following: follows.map((f) => f.followed), username: u.username, nameFx: u.nameFx, frame: u.frame, glow: await glowOf(this.db, u.id), avatar: u.avatar, photo: u.photo, choices: Object.fromEntries(u.pollVotes.map((x) => [x.postId, x.option])), saved: u.saves.map((x) => x.postId), awarded: u.awards.map((x) => x.postId), ponds: u.memberships.filter((m) => !m.banned).map((m) => m.pondId),
+    return { hidden: hidden.map((x) => x.postId), followedPosts: (await this.db.postFollow.findMany({ where: { userId: u.id } })).map((x) => x.postId), verified: u.verified, admin: (process.env.ADMIN_IDS ?? '').split(',').includes(u.id), blocked: blocks.map((x) => x.blocked), commentVotes: Object.fromEntries(u.commentVotes.map((v) => [v.commentId, v.value])), following: follows.map((f) => f.followed), username: u.username, nameFx: u.nameFx, frame: u.frame, glow: await glowOf(this.db, u.id), avatar: u.avatar, photo: u.photo, choices: Object.fromEntries(u.pollVotes.map((x) => [x.postId, x.option])), saved: u.saves.map((x) => x.postId), awarded: u.awards.map((x) => x.postId), ponds: u.memberships.filter((m) => !m.banned).map((m) => m.pondId),
       votes: Object.fromEntries(u.votes.map((v) => [v.postId, v.value])) };
   }
 
@@ -246,12 +246,14 @@ export class ContentApi {
     const until = before ? new Date(String(before)) : null;
     if (until && Number.isNaN(until.getTime())) throw new BadRequestException('Bad date');
     const posts = await this.db.post.findMany({
-      where: { id, removed: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
+      where: { id, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
         author: { deleteAt: null, pausedAt: null, username: author ? String(author) : undefined } },
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true } }, _count: { select: { awards: true } } },
     });
-    return posts.map(({ votes, pollVotes, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, counts: p.poll.map((_, i) => pollVotes.filter((v) => v.option === i).length), score: votes.reduce((s, v) => s + v.value, 0) }));
+    return posts.map(({ votes, pollVotes, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, // Sealed results never leave the server before the poll closes.
+      pollSealed: p.pollHidden && !!p.pollEndsAt && p.pollEndsAt > new Date(),
+      counts: p.poll.map((_, i) => p.pollHidden && p.pollEndsAt && p.pollEndsAt > new Date() ? 0 : pollVotes.filter((v) => v.option === i).length), score: votes.reduce((s, v) => s + v.value, 0) }));
   }
 
   @Post('ponds/:pond/posts') @UseGuards(Auth)
@@ -262,8 +264,10 @@ export class ContentApi {
     if (!(await this.member(r.userId, pondId))) throw new ForbiddenException('Join the pond first');
     await this.confirmed(r.userId);
     const text = str(b.text, 10000);
-    await this.check(pondId, text, ...poll(b.poll));
-    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), poll: poll(b.poll), flair: flair(b.flair), createdAt: publishAt(b.delayHours),
+    const options = poll(b.poll), alts = altTexts(b.alts), at = publishAt(b.delayHours);
+    const endsAt = options.length ? pollEnd(b.pollDays, at) : null;
+    await this.check(pondId, text, ...options, ...alts);
+    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
     if (made.createdAt <= new Date()) await notifyMentions(this.db, text, r.userId);
@@ -284,6 +288,7 @@ export class ContentApi {
     const p = await this.post(postId);
     await this.member(r.userId, p.pondId);
     if (!Number.isInteger(b.option) || b.option < 0 || b.option >= p.poll.length) throw new BadRequestException('Bad option');
+    if (p.pollEndsAt && p.pollEndsAt <= new Date()) throw new ForbiddenException('This poll has closed');
     const key = { userId: r.userId, postId };
     // One vote per person; it cannot be changed.
     await this.db.pollVote.upsert({ where: { userId_postId: key }, create: { ...key, option: b.option }, update: {} });
@@ -347,7 +352,9 @@ export class ContentApi {
     // Notify only after the comment exists.
     const replied = parent?.authorId ?? p.authorId;
     await notify(this.db, replied, r.userId, 'reply');
-    await notifyMentions(this.db, text, r.userId, replied);
+    const mentioned = await notifyMentions(this.db, text, r.userId, replied);
+    const followers = await this.db.postFollow.findMany({ where: { postId, userId: { notIn: [replied, ...mentioned] } }, take: 500 });
+    for (const f of followers) await notify(this.db, f.userId, r.userId, 'follow');
     return created;
   }
 
@@ -421,6 +428,26 @@ export class ContentApi {
     if (b.pinned === true && (await this.db.post.count({ where: { pondId: p.pondId, pinned: true, removed: null, id: { not: id } } })) >= 3)
       throw new BadRequestException('A pond can pin 3 posts');
     await this.db.post.update({ where: { id }, data: { pinned: b.pinned === true } });
+    return { ok: true };
+  }
+
+  /** Turns notifications about new comments on one post on or off. */
+  @Post('posts/:id/follow') @UseGuards(Auth)
+  async followPost(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    await this.post(postId);
+    const key = { userId: r.userId, postId };
+    if (b.following === true) await this.db.postFollow.upsert({ where: { userId_postId: key }, create: key, update: {} });
+    else await this.db.postFollow.deleteMany({ where: key });
+    return { ok: true };
+  }
+
+  /** Authors hide their own post from everyone without losing it. */
+  @Post('posts/:id/archive') @UseGuards(Auth)
+  async archive(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const on = b.archived === true;
+    const done = await this.db.post.updateMany({ where: { id, authorId: r.userId, removed: null, createdAt: { lte: new Date() } },
+      data: on ? { archivedAt: new Date(), pinned: false } : { archivedAt: null } });
+    if (!done.count) throw new NotFoundException();
     return { ok: true };
   }
 

@@ -138,6 +138,7 @@ class Explore extends ConsumerWidget {
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
           if (s.user != null) link(t(context, 'My posts', 'منشوراتي'), const MyPosts()),
+          if (online && s.user != null) link(t(context, 'Archive', 'الأرشيف'), const Archive()),
           link(t(context, 'Your interests', 'اهتماماتك'), const Interests()),
           link(t(context, 'Post templates', 'قوالب المنشورات'), const Templates()),
           link(t(context, 'Missions and badges', 'المهام والشارات'), const Achievements()),
@@ -236,4 +237,79 @@ class _MyPostsState extends ConsumerState<MyPosts> {
       ])),
     );
   }
+}
+
+/// The person's archived posts: only they can see them, restore them or delete them.
+class Archive extends ConsumerStatefulWidget {
+  const Archive({super.key});
+  @override
+  ConsumerState<Archive> createState() => _ArchiveState();
+}
+
+class _ArchiveState extends ConsumerState<Archive> {
+  List? rows;
+  var failed = false, busy = false;
+
+  Future<void> load() async {
+    setState(() => failed = false);
+    try {
+      final r = await api('me/archived') as List;
+      if (mounted) setState(() => rows = r);
+    } catch (e) {
+      debugPrint('$e');
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> act(Map row, String path, Object body) async {
+    setState(() => busy = true);
+    await sync(context, () async {
+      await api('posts/${row['id']}/$path', body);
+      if (path == 'archive') await reload(ref.read(storeProvider), keep: true);
+      rows?.remove(row);
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> pick(Map row) async {
+    final choice = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (c) => CupertinoActionSheet(
+              actions: [
+                CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'restore'), child: Text(t(c, 'Restore', 'استرجاع'))),
+                CupertinoActionSheetAction(
+                    isDestructiveAction: true,
+                    onPressed: () => Navigator.pop(c, 'delete'),
+                    child: Text(t(c, 'Delete for good', 'حذف نهائي'))),
+              ],
+              cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+            ));
+    if (!mounted || choice == null) return;
+    await act(row, choice == 'restore' ? 'archive' : 'delete', choice == 'restore' ? {'archived': false} : {});
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Archive', 'الأرشيف'))),
+        child: SafeArea(child: ListView(children: [
+          if (failed)
+            CupertinoButton(onPressed: load, child: Text(t(context, "Couldn't load. Try again", 'تعذر التحميل. حاول مرة أخرى')))
+          else if (rows == null)
+            const Padding(padding: EdgeInsets.all(32), child: CupertinoActivityIndicator())
+          else if (rows!.isEmpty)
+            _empty(t(context, 'Nothing archived.', 'الأرشيف فاضي.')),
+          for (final row in rows ?? const [])
+            CupertinoListTile(
+                title: Text(row['text'], maxLines: 2),
+                subtitle: Text('p/${row['pondId']}'),
+                trailing: const Icon(CupertinoIcons.ellipsis),
+                onTap: busy ? null : () => pick(row)),
+        ])),
+      );
 }

@@ -83,6 +83,10 @@ class Post {
   String? removed;
   String? sticker, id;
   final comments = <Comment>[];
+  DateTime? at, pollEndsAt;
+  bool pollSealed = false; // results are withheld until the poll closes
+  var alts = <String>[]; // image descriptions, in display order
+  String altAt(int i) => i < alts.length ? alts[i] : '';
   int get total => score + vote;
   double get rising => age < 24 ? total / (age + 1) : -1;
   double get hot => total / ((age + 2) * (age + 2));
@@ -94,6 +98,11 @@ class Store extends ChangeNotifier {
   bool verified = true; // false only when the server says so
   /// Date of the oldest post of the last feed page; null when there are no more.
   String? cursor;
+  final followedPosts = <String>{};
+  int get colorTheme => int.tryParse(flags.firstWhere((f) => f.startsWith('theme:'), orElse: () => 'theme:0').substring(6)) ?? 0;
+  set colorTheme(int v) => flags
+    ..removeWhere((f) => f.startsWith('theme:'))
+    ..add('theme:$v');
   String? user, photo;
   Fx? nameFx;
   int frame = 0, glow = 0;

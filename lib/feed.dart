@@ -86,7 +86,7 @@ class _FeedState extends ConsumerState<Feed> {
           refreshIndicatorExtent: 70,
           onRefresh: () async {
             Haptics.mediumImpact();
-            if (online) await reload(s);
+            if (online) await reload(s, keep: true);
           },
           builder: (_, mode, pulled, trigger, extent) => ClipRect(
             child: OverflowBox(
@@ -132,7 +132,7 @@ class _FeedState extends ConsumerState<Feed> {
                       },
                       child: Text(t(context, 'Try again', 'حاول مرة أخرى'))),
               ])),
-            for (final p in posts) Appear(p, key: ObjectKey(p), child: Press(child: PostCard(p))),
+            for (final p in posts) Appear(p, key: ValueKey<Object>(p.id ?? p), child: Press(child: PostCard(p))),
             if (s.cursor != null)
               CupertinoButton(
                   onPressed: s.loadingMore ? null : () => sync(context, () => loadMore(s)),
@@ -237,7 +237,7 @@ class PostCard extends ConsumerWidget {
           if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
             Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
-          if (post.image != null) PostImage(post.image!),
+          if (post.image != null) PostImage(post.image!, alt: post.altAt(0)),
           if (post.video != null) PostVideo(post.video!, key: ValueKey(post.video)),
           if (post.sticker != null) Sticker(post.sticker!),
           Extras(post, s),
@@ -803,6 +803,11 @@ class _ComposerState extends ConsumerState<Composer> {
   var delay = 0;
   final linkInput = TextEditingController(), pollInput = TextEditingController();
   var images = <String>[];
+  var pollDays = 0;
+  var hideResults = false;
+  final altInputs = <String, TextEditingController>{};
+  TextEditingController altFor(String name) => altInputs.putIfAbsent(name, TextEditingController.new);
+  List<String> get pictures => [if (image != null) image!, ...images];
   int? draftId;
   var savedNote = false;
 
@@ -810,7 +815,8 @@ class _ComposerState extends ConsumerState<Composer> {
     final id = draftId ??= DateTime.now().millisecondsSinceEpoch;
     await putDraft(ref.read(storeProvider).user, Draft(id: id, pond: pond, text: input.text, spans: spans,
         sticker: sticker, flair: flair, link: linkInput.text, poll: pollInput.text, delay: delay,
-        image: image, images: images, video: video, ai: ai));
+        image: image, images: images, video: video, ai: ai, pollDays: pollDays, hideResults: hideResults,
+        alts: {for (final n in pictures) n: altFor(n).text}));
     if (mounted) setState(() => savedNote = true);
   }
 
@@ -832,6 +838,11 @@ class _ComposerState extends ConsumerState<Composer> {
       video = d.video;
       ai = d.ai;
       images = [...d.images];
+      pollDays = d.pollDays;
+      hideResults = d.hideResults;
+      for (final e in d.alts.entries) {
+        altFor(e.key).text = e.value;
+      }
     });
   }
 
@@ -847,6 +858,9 @@ class _ComposerState extends ConsumerState<Composer> {
     input.dispose();
     linkInput.dispose();
     pollInput.dispose();
+    for (final c in altInputs.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -887,6 +901,12 @@ class _ComposerState extends ConsumerState<Composer> {
                       return;
                     }
                     post.counts = List.filled(post.poll.length, 0);
+                    post.alts = [for (final n in pictures) altFor(n).text.trim()];
+                    post.at = DateTime.now();
+                    if (post.poll.isNotEmpty && pollDays > 0) {
+                      post.pollEndsAt = DateTime.now().add(Duration(hours: delay, days: pollDays));
+                      post.pollSealed = hideResults;
+                    }
                     var ok = !online;
                     setState(() => sending = true);
                     await sync(context, () async {
@@ -894,7 +914,8 @@ class _ComposerState extends ConsumerState<Composer> {
                       final r = await api('ponds/$pond/posts',
                           {'text': post.text, 'effects': spansJson(post.fx), 'sticker': post.sticker, 'image': post.image, 'video': post.video, 'ai': post.ai,
                            'images': post.images, 'link': post.link, 'poll': post.poll,
-                           'flair': post.flair, 'delayHours': delay});
+                           'flair': post.flair, 'delayHours': delay, 'alts': post.alts,
+                           'pollDays': post.poll.isEmpty ? 0 : pollDays, 'hideResults': hideResults});
                       post.id = r['id'];
                       ok = true;
                     });
@@ -942,17 +963,43 @@ class _ComposerState extends ConsumerState<Composer> {
           Text('${spans.length}/5'),
           const SizedBox(height: 12),
           Glass(child: FxText(input.text, spans)),
-          if (image != null) PostImage(image!),
+          if (image != null) PostImage(image!, alt: altFor(image!).text),
           if (video != null) PostVideo(video!, key: ValueKey(video)),
           if (video != null) CupertinoButton(
               onPressed: () => setState(() => video = null),
               child: Text(t(context, 'Remove video', 'إزالة الفيديو'))),
-          for (final n in images) PostImage(n),
+          for (final n in images) PostImage(n, alt: altFor(n).text),
+          for (final (i, n) in pictures.indexed)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: CupertinoTextField(
+                    controller: altFor(n),
+                    maxLength: 200,
+                    placeholder: t(context, 'Describe photo ${i + 1} for screen readers', 'صف الصورة ${i + 1} لقارئ الشاشة'))),
           CupertinoTextField(controller: linkInput, keyboardType: TextInputType.url,
               placeholder: t(context, 'Link (https://...)', 'رابط (https://...)')),
           const SizedBox(height: 8),
           CupertinoTextField(controller: pollInput, maxLines: 4,
-              placeholder: t(context, 'Poll: one option per line (optional)', 'استطلاع: اختيار في كل سطر (اختياري)')),
+              placeholder: t(context, 'Poll: one option per line (optional)', 'استطلاع: اختيار في كل سطر (اختياري)'), onChanged: (_) => setState(() {})),
+          if (pollInput.text.trim().isNotEmpty) ...[
+            Padding(padding: const EdgeInsets.all(8), child: Text(t(context, 'Poll length', 'مدة الاستطلاع'))),
+            CupertinoSlidingSegmentedControl<int>(
+              groupValue: pollDays,
+              onValueChanged: (v) => setState(() {
+                pollDays = v!;
+                if (v == 0) hideResults = false;
+              }),
+              children: {
+                0: Text(t(context, 'No end', 'مفتوح')), 1: Text(t(context, '1 day', 'يوم')),
+                3: Text(t(context, '3 days', '3 أيام')), 7: Text(t(context, 'Week', 'أسبوع')),
+              },
+            ),
+            if (pollDays > 0)
+              Row(children: [
+                Expanded(child: Text(t(context, 'Hide results until it ends', 'إخفاء النتائج حتى النهاية'))),
+                CupertinoSwitch(value: hideResults, onChanged: (v) => setState(() => hideResults = v)),
+              ]),
+          ],
           Wrap(children: [
             for (final f in ['Question', 'Discussion', 'News', 'Meme', 'AMA'])
               CupertinoButton(

@@ -97,7 +97,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -145,9 +145,37 @@ export async function glowOf(db: Db, userId: string) {
 export const mentions = (text: string) =>
   [...new Set([...text.matchAll(/(?<![\p{L}\p{N}_@.])@([a-z0-9_]{3,20})(?![a-z0-9_])/giu)].map((m) => m[1].toLowerCase()))].slice(0, 5);
 
-export async function notifyMentions(db: Db, text: string, actorId: string, skip?: string) {
+export async function notifyMentions(db: Db, text: string, actorId: string, skip?: string): Promise<string[]> {
   const names = mentions(text);
-  if (!names.length) return;
+  if (!names.length) return [];
   const users = await db.user.findMany({ where: { username: { in: names }, deleteAt: null, pausedAt: null } });
   for (const u of users) if (u.id !== skip) await notify(db, u.id, actorId, 'mention');
+  return users.map((u) => u.id);
+}
+
+/** When a poll closes: never, or 1, 3 or 7 days after it is published. */
+export function pollEnd(days: unknown, from: Date): Date | null {
+  const d = days ?? 0;
+  if (typeof d !== 'number' || ![0, 1, 3, 7].includes(d)) throw new BadRequestException('Bad poll duration');
+  return d ? new Date(from.getTime() + d * 864e5) : null;
+}
+
+/** Image descriptions, in the same order as the images. */
+export function altTexts(v: unknown): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > 4) throw new BadRequestException('At most 4 descriptions');
+  return v.map((x) => str(x, 200, 0).trim());
+}
+
+/** Optional ISO dates from a search; never reaches past now. */
+export function dateRange(from: unknown, to: unknown, now = new Date()) {
+  const read = (v: unknown) => {
+    if (!v) return undefined;
+    const d = new Date(str(v, 40));
+    if (Number.isNaN(d.getTime())) throw new BadRequestException('Bad date');
+    return d;
+  };
+  const gte = read(from), end = read(to);
+  if (gte && end && gte > end) throw new BadRequestException('The start date is after the end date');
+  return { gte, lte: end && end < now ? end : now };
 }

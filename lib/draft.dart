@@ -10,7 +10,11 @@ const _vault = FlutterSecureStorage();
 /// Everything the composer holds, so a draft comes back exactly as it was.
 class Draft {
   Draft({required this.id, required this.pond, required this.text, this.spans = const [], this.sticker, this.flair,
-      this.link = '', this.poll = '', this.delay = 0, this.image, this.video, this.ai = false, this.images = const []});
+      this.link = '', this.poll = '', this.delay = 0, this.image, this.video, this.ai = false, this.images = const [],
+      this.pollDays = 0, this.hideResults = false, this.alts = const {}});
+  final int pollDays;
+  final bool hideResults;
+  final Map<String, String> alts; // image name to description
   final int id; // time it was first saved, in milliseconds
   final String pond, text, link, poll;
   final List<Span> spans;
@@ -22,6 +26,7 @@ class Draft {
   Map<String, Object?> toJson() => {
         'id': id, 'pond': pond, 'text': text, 'sticker': sticker, 'flair': flair, 'link': link, 'poll': poll,
         'delay': delay, 'image': image, 'video': video, 'ai': ai, 'images': images,
+        'pollDays': pollDays, 'hideResults': hideResults, 'alts': alts,
         'spans': [for (final s in spans) {'start': s.start, 'end': s.end, 'fx': s.fx.name}],
       };
 
@@ -29,6 +34,7 @@ class Draft {
         id: j['id'], pond: j['pond'], text: j['text'], sticker: j['sticker'], flair: j['flair'],
         link: j['link'] ?? '', poll: j['poll'] ?? '', delay: j['delay'] ?? 0, image: j['image'], video: j['video'], ai: j['ai'] == true,
         images: List<String>.from(j['images'] ?? []),
+        pollDays: j['pollDays'] ?? 0, hideResults: j['hideResults'] == true, alts: Map<String, String>.from(j['alts'] ?? {}),
         spans: [for (final s in j['spans'] ?? []) Span(s['start'], s['end'], Fx.values.byName(s['fx']))],
       );
 }

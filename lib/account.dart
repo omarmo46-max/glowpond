@@ -178,7 +178,43 @@ class Search extends ConsumerStatefulWidget {
 class _SearchState extends ConsumerState<Search> {
   var q = '';
   String? pond;
+  DateTime? from, to;
   Timer? wait;
+
+  String get dates => '${from == null ? '' : '&from=${from!.toUtc().toIso8601String()}'}'
+      // The last day counts in full.
+      '${to == null ? '' : '&to=${DateTime(to!.year, to!.month, to!.day, 23, 59, 59, 999).toUtc().toIso8601String()}'}';
+
+  bool inDates(Post p) {
+    final at = p.at ?? DateTime.now().subtract(Duration(hours: p.age));
+    return (from == null || !at.isBefore(from!)) && (to == null || at.isBefore(DateTime(to!.year, to!.month, to!.day + 1)));
+  }
+
+  Future<void> pickDate(bool start) async {
+    final now = DateTime.now();
+    final first = start ? DateTime(2020) : from ?? DateTime(2020);
+    final last = start ? to ?? now : now;
+    var chosen = (start ? from : to) ?? last;
+    final ok = await showCupertinoModalPopup<bool>(
+        context: context,
+        builder: (c) => Container(
+              height: 300,
+              color: CupertinoTheme.of(c).scaffoldBackgroundColor,
+              child: SafeArea(top: false, child: Column(children: [
+                CupertinoButton(onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Done', 'تم'))),
+                Expanded(child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.date,
+                    initialDateTime: chosen,
+                    minimumDate: first,
+                    maximumDate: last,
+                    onDateTimeChanged: (d) => chosen = d)),
+              ])),
+            ));
+    if (ok != true || !mounted) return;
+    final day = DateTime(chosen.year, chosen.month, chosen.day);
+    setState(() => start ? from = day : to = day);
+    ask();
+  }
   Map? remote; // server results for the current words
   var kind = 0; // 0 all, 1 posts, 2 ponds, 3 people
   final box = TextEditingController();
@@ -196,9 +232,9 @@ class _SearchState extends ConsumerState<Search> {
     setState(() => remote = null);
     if (!online || q.length < 2) return;
     wait = Timer(const Duration(milliseconds: 400), () => sync(context, () async {
-          final words = q, where = pond;
-          final r = await api('search?q=${Uri.encodeQueryComponent(words)}${where == null ? '' : '&pond=$where'}') as Map;
-          if (mounted && words == q && where == pond) setState(() => remote = r);
+          final words = q, where = pond, range = dates;
+          final r = await api('search?q=${Uri.encodeQueryComponent(words)}${where == null ? '' : '&pond=$where'}$range') as Map;
+          if (mounted && words == q && where == pond && range == dates) setState(() => remote = r);
         }));
   }
 
@@ -240,7 +276,7 @@ class _SearchState extends ConsumerState<Search> {
   @override
   Widget build(BuildContext context) {
     final found = ref.watch(storeProvider).visible.where(
-        (p) => q.isNotEmpty && (pond == null || p.pond == pond) && '${p.text} ${p.pond} ${p.author}'.toLowerCase().contains(q));
+        (p) => q.isNotEmpty && inDates(p) && (pond == null || p.pond == pond) && '${p.text} ${p.pond} ${p.author}'.toLowerCase().contains(q));
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Search', 'بحث'))),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -328,6 +364,23 @@ class _SearchState extends ConsumerState<Search> {
                 },
                 child: Text('${pond == name ? '✓ ' : ''}p/$name')),
         ]),
+        if (q.isNotEmpty)
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final start in [true, false])
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () => pickDate(start),
+                  child: Text('${start ? t(context, 'From', 'من') : t(context, 'To', 'إلى')}: '
+                      '${(start ? from : to)?.toString().substring(0, 10) ?? t(context, 'any', 'أي وقت')}')),
+            if (from != null || to != null)
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () {
+                    setState(() => from = to = null);
+                    ask();
+                  },
+                  child: Text(t(context, 'Clear dates', 'مسح التاريخ'))),
+          ]),
         if (online)
           ...serverResults()
         else ...[

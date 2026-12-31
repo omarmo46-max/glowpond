@@ -40,7 +40,16 @@ bool still(BuildContext c) =>
     MediaQuery.disableAnimationsOf(c) ||
     View.of(c).platformDispatcher.accessibilityFeatures.reduceMotion;
 
-CupertinoThemeData glowTheme(bool dark, bool arabic) {
+/// Colour themes: names, then background and accent for dark and for light.
+const palettes = [
+  (en: 'Pond', ar: 'البركة', dark: navy, light: Color(0xFFF5F6FF), darkAccent: teal, lightAccent: Color(0xFF4B2FD1)),
+  (en: 'Lotus', ar: 'اللوتس', dark: Color(0xFF1E0F1F), light: Color(0xFFFFF4F9), darkAccent: pink, lightAccent: Color(0xFFB8185F)),
+  (en: 'Sunset', ar: 'الغروب', dark: Color(0xFF1F130D), light: Color(0xFFFFF7EF), darkAccent: Color(0xFFFFA04D), lightAccent: Color(0xFFA34700)),
+  (en: 'Lily', ar: 'ورق الزنبق', dark: Color(0xFF0C1A14), light: Color(0xFFF1FAF4), darkAccent: Color(0xFF6EE787), lightAccent: Color(0xFF176B38)),
+];
+
+CupertinoThemeData glowTheme(bool dark, bool arabic, [int theme = 0]) {
+  final look = palettes[theme >= 0 && theme < palettes.length ? theme : 0];
   final ink = dark ? const Color(0xFFF2F3FF) : navy;
   final apple = defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
@@ -53,9 +62,9 @@ CupertinoThemeData glowTheme(bool dark, bool arabic) {
   }
   return CupertinoThemeData(
     brightness: dark ? Brightness.dark : Brightness.light,
-    primaryColor: dark ? teal : const Color(0xFF4B2FD1),
-    scaffoldBackgroundColor: dark ? navy : const Color(0xFFF5F6FF),
-    barBackgroundColor: (dark ? navy : const Color(0xFFFFFFFF)).withValues(alpha: .72),
+    primaryColor: dark ? look.darkAccent : look.lightAccent,
+    scaffoldBackgroundColor: dark ? look.dark : look.light,
+    barBackgroundColor: (dark ? look.dark : const Color(0xFFFFFFFF)).withValues(alpha: .72),
     textTheme: CupertinoTextThemeData(
       textStyle: body,
       navTitleTextStyle: body.copyWith(fontWeight: FontWeight.w600),

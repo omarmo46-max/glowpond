@@ -22,6 +22,9 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (own) 'lock': p.locked ? t(context, 'Unlock comments', 'فتح التعليقات') : t(context, 'Lock comments', 'قفل التعليقات'),
     if (s.user != null) 'cross': t(context, 'Crosspost', 'إعادة نشر في Pond آخر'),
     if (own && p.removed == null) 'edit': t(context, 'Edit post', 'تعديل المنشور'),
+    if (online && s.user != null && p.id != null)
+      'follow': s.followedPosts.contains(p.id) ? t(context, 'Unfollow post', 'إلغاء متابعة المنشور') : t(context, 'Follow post', 'متابعة المنشور'),
+    if (online && own && p.id != null && p.removed == null) 'archive': t(context, 'Archive post', 'أرشفة المنشور'),
     'hide': t(context, 'Hide post', 'إخفاء المنشور'),
     if (!own) 'block': '${t(context, 'Block', 'حظر')} ${p.author}',
     if (own && p.removed == null) 'delete': t(context, 'Delete post', 'حذف المنشور'),
@@ -45,6 +48,30 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
   }
   if (pick == 'copy') {
     await Clipboard.setData(ClipboardData(text: p.text));
+    return;
+  }
+  if (pick == 'follow') {
+    if (!context.mounted) return;
+    final on = !s.followedPosts.contains(p.id);
+    await sync(context, () async {
+      await api('posts/${p.id}/follow', {'following': on});
+      s.change(() => on ? s.followedPosts.add(p.id!) : s.followedPosts.remove(p.id));
+      if (context.mounted) {
+        toast(context, on ? t(context, 'You will hear about new comments.', 'هيوصلك إشعار بالتعليقات الجديدة.') : t(context, 'Unfollowed', 'ألغيت المتابعة'));
+      }
+    });
+    return;
+  }
+  if (pick == 'archive') {
+    if (!context.mounted) return;
+    // Leaving first: the open page would otherwise keep showing the post.
+    final nav = Navigator.of(context);
+    await sync(context, () async {
+      await api('posts/${p.id}/archive', {'archived': true});
+      if (context.mounted) toast(context, t(context, 'Archived. Find it in Explore.', 'اتأرشف. هتلاقيه في استكشاف.'));
+      s.change(() => s.posts.remove(p));
+      if (full && nav.canPop()) nav.pop();
+    });
     return;
   }
   if (pick == 'why') {

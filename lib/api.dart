@@ -30,6 +30,7 @@ Future<void> signOut(Store s) async {
     s.blocked.clear();
     s.hidden.clear();
     s.hiddenIds.clear();
+    s.followedPosts.clear();
   });
 }
 
@@ -73,9 +74,9 @@ List<Map<String, Object>> spansJson(List<Span> s) =>
     [for (final e in s) {'start': e.start, 'end': e.end, 'fx': e.fx.name}];
 
 /// Loads everything and records whether it worked, so the feed can say so.
-Future<void> reload(Store s) async {
+Future<void> reload(Store s, {bool keep = false}) async {
   try {
-    await loadAll(s);
+    await loadAll(s, keep: keep);
     s.failed = false;
   } catch (e) {
     debugPrint('$e');
@@ -85,7 +86,19 @@ Future<void> reload(Store s) async {
   s.change(() => s.loading = false);
 }
 
-Future<void> loadAll(Store s) async {
+/// After a refresh, keeps the older pages and loaded comments so the list does not jump.
+List<Post> mergeRefresh(List<Post> old, List<Post> fresh, {required bool morePages}) {
+  final byId = {for (final p in old) if (p.id != null) p.id!: p};
+  for (final p in fresh) {
+    p.comments.addAll(byId[p.id]?.comments ?? const []);
+  }
+  if (!morePages) return fresh;
+  final times = [for (final p in fresh) if (p.at != null) p.at!]..sort();
+  if (times.isEmpty) return fresh;
+  return [...fresh, for (final p in old) if (p.at != null && p.at!.isBefore(times.first)) p];
+}
+
+Future<void> loadAll(Store s, {bool keep = false}) async {
   if (!online) return;
   var mine = <String, int>{};
   String? user;
@@ -97,6 +110,7 @@ Future<void> loadAll(Store s) async {
   var choices = <String, int>{};
   var avatar = <int>[];
   String? photo, nameFx;
+  var followed = <String>[];
   var frame = 0, glow = 0;
   if (await _vault.read(key: 'token') != null) {
     try {
@@ -108,6 +122,7 @@ Future<void> loadAll(Store s) async {
       follows = List<String>.from(me['following']);
       blocked = List<String>.from(me['blocked']);
       hiddenIds = List<String>.from(me['hidden'] ?? []);
+      followed = List<String>.from(me['followedPosts'] ?? []);
       mine = Map<String, int>.from(me['votes']);
       saved = List<String>.from(me['saved']);
       choices = Map<String, int>.from(me['choices']);
@@ -131,7 +146,13 @@ Future<void> loadAll(Store s) async {
     s.user = user;
     s.admin = admin;
     s.verified = verified;
-    s.cursor = posts.length == 50 ? posts.last['createdAt'] as String : null;
+    final fresh = [for (final p in posts) parsePost(p, mine, saved, awarded, choices)];
+    final merged = keep ? mergeRefresh(s.posts, fresh, morePages: posts.length == 50) : fresh;
+    // With older pages still on screen, "load older" continues from where it was.
+    if (merged.length == fresh.length) s.cursor = posts.length == 50 ? posts.last['createdAt'] as String : null;
+    s.followedPosts
+      ..clear()
+      ..addAll(followed);
     s.avatar = avatar;
     s.photo = photo;
     s.nameFx = _fx(nameFx);
@@ -151,9 +172,7 @@ Future<void> loadAll(Store s) async {
       ..addAll(follows);
     s.posts
       ..clear()
-      ..addAll([
-        for (final p in posts) parsePost(p, mine, saved, awarded, choices)
-      ]);
+      ..addAll(merged);
   });
 }
 
@@ -262,15 +281,15 @@ Future<String?> uploadVideo() async {
 }
 
 class PostImage extends StatelessWidget {
-  const PostImage(this.name, {super.key});
-  final String name;
+  const PostImage(this.name, {super.key, this.alt = ''});
+  final String name, alt;
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Image.network('$apiUrl/media/$name',
-              height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: 'Post image',
+              height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: alt.isEmpty ? 'Post image' : alt,
               errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(CupertinoIcons.photo))),
         ),
       );
@@ -304,7 +323,11 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..images = List<String>.from(p['images'])
             ..poll = List<String>.from(p['poll'])
             ..counts = List<int>.from(p['counts'])
-            ..choice = choices[p['id']];
+            ..choice = choices[p['id']]
+            ..at = DateTime.parse(p['createdAt'])
+            ..pollEndsAt = DateTime.tryParse(p['pollEndsAt'] ?? '')
+            ..pollSealed = p['pollSealed'] == true
+            ..alts = List<String>.from(p['alts'] ?? []);
 
 /// Adds one author's posts to the store so votes and saves work on them.
 Future<void> loadAuthor(Store s, String name) async {

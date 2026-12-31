@@ -95,7 +95,7 @@ class _AppState extends ConsumerState<GlowpondApp> {
       navigatorKey: nav,
       title: 'Glowpond',
       debugShowCheckedModeBanner: false,
-      theme: glowTheme(ref.watch(darkProvider), ar),
+      theme: glowTheme(ref.watch(darkProvider), ar, ref.watch(storeProvider).colorTheme),
       scrollBehavior: const _Scroll(),
       locale: Locale(ar ? 'ar' : 'en'),
       supportedLocales: const [Locale('en'), Locale('ar')],
@@ -216,6 +216,26 @@ class Settings extends ConsumerWidget {
         CupertinoSliverNavigationBar(largeTitle: Text(t(context, 'Settings', 'الإعدادات'))),
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(children: [
           row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
+          CupertinoListTile(
+              title: Text(t(context, 'Color theme', 'لون التطبيق')),
+              subtitle: Text(t(context, palettes[ref.watch(storeProvider).colorTheme % palettes.length].en,
+                  palettes[ref.watch(storeProvider).colorTheme % palettes.length].ar)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, p) in palettes.indexed)
+                  CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        Haptics.selectionClick();
+                        final s = ref.read(storeProvider);
+                        s.change(() => s.colorTheme = i);
+                      },
+                      child: Icon(
+                          ref.watch(storeProvider).colorTheme == i
+                              ? CupertinoIcons.check_mark_circled_solid
+                              : CupertinoIcons.circle_fill,
+                          color: ref.watch(darkProvider) ? p.darkAccent : p.lightAccent,
+                          semanticLabel: t(context, p.en, p.ar))),
+              ])),
           row(t(context, 'Animations', 'الحركات'), motionProvider),
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),

@@ -35,7 +35,7 @@ class _InboxState extends State<Inbox> {
 
   @override
   Widget build(BuildContext context) {
-    final kinds = {'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك')};
+    final kinds = {'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك'), 'follow': t(context, 'Followed posts', 'منشورات تتابعها')};
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Inbox', 'الوارد'))),
       child: SafeArea(child: ListView(children: [

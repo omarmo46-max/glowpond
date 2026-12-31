@@ -63,3 +63,16 @@ test('only well-formed typing signals are accepted', () => {
   assert.equal(typingRoom('typing|admin:x'), null);
   assert.equal(typingRoom('typing|pond:a|b'), null);
 });
+
+test('poll length, descriptions and search dates are validated', () => {
+  const { pollEnd, altTexts, dateRange } = require('../dist/core');
+  const start = new Date('2026-01-01T00:00:00Z');
+  assert.equal(pollEnd(0, start), null);
+  assert.equal(pollEnd(3, start).toISOString(), '2026-01-04T00:00:00.000Z');
+  assert.throws(() => pollEnd(2, start));
+  assert.deepEqual(altTexts([' a cat ']), ['a cat']);
+  assert.throws(() => altTexts(['x'.repeat(201)]));
+  assert.throws(() => dateRange('nope'));
+  assert.throws(() => dateRange('2026-02-02', '2026-01-01'));
+  assert.ok(dateRange(undefined, '2999-01-01').lte <= new Date());
+});
