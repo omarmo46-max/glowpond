@@ -1,0 +1,124 @@
+// Runs against a running server: API_URL=http://localhost:3000 node --test test/api.e2e.js
+// Use a throwaway database: the test creates accounts and posts.
+const test = require('node:test');
+const assert = require('node:assert');
+const base = process.env.API_URL || 'http://localhost:3000';
+const run = Date.now().toString(36).slice(-6);
+
+async function call(path, { token, body } = {}) {
+  const r = await fetch(`${base}/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  });
+  const text = await r.text();
+  return { status: r.status, data: text ? JSON.parse(text) : null };
+}
+const register = async (name) => (await call('auth/register', { body: { username: `${name}_${run}`, email: `${name}_${run}@test.dev`, password: 'password-1', birthDate: '2000-01-01' } })).data.token;
+
+test('posts, comments, reports, search, paging and sessions', async () => {
+  const a = await register('ann'), b = await register('bob');
+  for (const token of [a, b]) assert.equal((await call('ponds/gaming/join', { token, body: {} })).status, 201);
+  const post = (await call('ponds/gaming/posts', { token: a, body: { text: `zebra_${run} 100% fun` } })).data;
+  const comment = (await call(`posts/${post.id}/comments`, { token: b, body: { text: 'first' } })).data;
+  await call(`posts/${post.id}/comments`, { token: a, body: { text: 'reply', parentId: comment.id } });
+
+  // Search finds it, and wildcards are plain characters.
+  assert.equal((await call(`search?q=zebra_${run}`)).data.posts.length, 1);
+  assert.equal((await call('search?q=%25%25')).data.posts.length, 0);
+  assert.equal((await call(`search?q=ann_${run}`)).data.users.length, 1);
+  assert.equal((await call(`posts/${post.id}`)).data.id, post.id);
+
+  // Paging returns only older posts.
+  const older = (await call(`posts?before=${encodeURIComponent(post.createdAt)}`)).data;
+  assert.ok(older.every((p) => p.createdAt < post.createdAt));
+  assert.equal((await call('posts?before=nonsense')).status, 400);
+
+  // Only the author or a mod deletes; the thread survives a deleted comment.
+  assert.equal((await call(`comments/${comment.id}/report`, { token: a, body: { reason: 'spam' } })).status, 201);
+  assert.equal((await call(`comments/${comment.id}/delete`, { token: a, body: {} })).status, 403);
+  assert.equal((await call(`comments/${comment.id}/delete`, { token: b, body: {} })).status, 201);
+  const rows = (await call(`posts/${post.id}/comments`)).data;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].author.username, '[deleted]');
+  assert.equal(rows[0].text, '');
+
+  assert.equal((await call(`users/ann_${run}/follow`, { token: a, body: {} })).status, 400);
+  assert.equal((await call(`posts/${post.id}/delete`, { token: b, body: {} })).status, 404);
+  assert.equal((await call(`posts/${post.id}/delete`, { token: a, body: {} })).status, 201);
+  assert.equal((await call(`posts/${post.id}`)).status, 404);
+
+  // A new password ends the old sessions.
+  assert.equal((await call('account/password', { token: a, body: { current: 'wrong-pass', next: 'password-2' } })).status, 401);
+  const changed = await call('account/password', { token: a, body: { current: 'password-1', next: 'password-2' } });
+  assert.equal(changed.status, 201);
+  assert.equal((await call('me', { token: a })).status, 401);
+  assert.equal((await call('me', { token: changed.data.token })).status, 200);
+});
+
+test('editing and password reset', async () => {
+  const a = await register('eve'), b = await register('max');
+  await call('ponds/food/join', { token: a, body: {} });
+  const post = (await call('ponds/food/posts', { token: a, body: { text: 'old words', effects: [{ start: 0, end: 3, fx: 'neon' }] } })).data;
+  const comment = (await call(`posts/${post.id}/comments`, { token: a, body: { text: 'typo' } })).data;
+  for (const path of [`posts/${post.id}/edit`, `comments/${comment.id}/edit`]) {
+    assert.equal((await call(path, { token: b, body: { text: 'hijack' } })).status, 403);
+    assert.equal((await call(path, { token: a, body: { text: 'new words' } })).status, 201);
+  }
+  assert.equal((await call(`posts/${post.id}/edit`, { token: a, body: { text: 'x', effects: [{ start: 0, end: 9, fx: 'neon' }] } })).status, 400);
+  const saved = (await call(`posts/${post.id}`)).data;
+  assert.equal(saved.text, 'new words');
+  assert.ok(saved.editedAt);
+
+  // Set CODE_LOG to the server's log file to check the whole reset.
+  const email = `eve_${run}@test.dev`;
+  assert.equal((await call('auth/forgot', { body: { email: 'nobody@test.dev' } })).status, 201);
+  assert.equal((await call('auth/forgot', { body: { email } })).status, 201);
+  if (!process.env.CODE_LOG) return;
+  await new Promise((r) => setTimeout(r, 500));
+  const log = require('node:fs').readFileSync(process.env.CODE_LOG, 'utf8');
+  const code = log.split(`[mail to ${email}]`).pop().match(/code is (\d{6})/)[1];
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.equal((await call('auth/reset', { body: { email, code: wrong, password: 'password-9' } })).status, 400);
+  const done = await call('auth/reset', { body: { email, code, password: 'password-9' } });
+  assert.equal(done.status, 201);
+  assert.equal((await call('me', { token: a })).status, 401);
+  assert.equal((await call('me', { token: done.data.token })).status, 200);
+  assert.equal((await call('auth/reset', { body: { email, code, password: 'password-8' } })).status, 400);
+});
+
+test('mentions notify once and respect blocks', async () => {
+  const a = await register('kim'), b = await register('lee');
+  await call('ponds/tech/join', { token: a, body: {} });
+  const text = `hi @lee_${run} @LEE_${run} mail@lee_${run} @kim_${run}`;
+  const inbox = async () => (await call('me/notices', { token: b })).data.items.filter((n) => n.kind === 'mention').length;
+  await call('ponds/tech/posts', { token: a, body: { text } });
+  assert.equal(await inbox(), 1);
+  await call(`users/kim_${run}/block`, { token: b, body: {} });
+  await call('ponds/tech/posts', { token: a, body: { text } });
+  assert.equal(await inbox(), 1);
+});
+
+test('email verification', async () => {
+  const a = await register('vic');
+  assert.equal((await call('me', { token: a })).data.verified, false);
+  assert.equal((await call('account/verify/send', { token: a, body: {} })).status, 201);
+  if (!process.env.CODE_LOG) return;
+  const code = require('node:fs').readFileSync(process.env.CODE_LOG, 'utf8').split(`[mail to vic_${run}@test.dev]`).pop().match(/code is (\d{6})/)[1];
+  assert.equal((await call('account/verify', { token: a, body: { code: code === '000000' ? '111111' : '000000' } })).status, 400);
+  assert.equal((await call('account/verify', { token: a, body: { code } })).status, 201);
+  assert.equal((await call('me', { token: a })).data.verified, true);
+});
+
+test('hidden posts are remembered per person and can be shown again', async () => {
+  const a = await register('hal'), b = await register('ivy');
+  await call('ponds/music/join', { token: a, body: {} });
+  const post = (await call('ponds/music/posts', { token: a, body: { text: 'quiet please' } })).data;
+  assert.equal((await call(`posts/${post.id}/hide`, { token: b, body: { hidden: true } })).status, 201);
+  assert.deepEqual((await call('me', { token: b })).data.hidden, [post.id]);
+  assert.deepEqual((await call('me', { token: a })).data.hidden, []);
+  assert.equal((await call('me/hidden', { token: b })).data[0].text, 'quiet please');
+  await call(`posts/${post.id}/hide`, { token: b, body: { hidden: false } });
+  assert.deepEqual((await call('me/hidden', { token: b })).data, []);
+  assert.equal((await call('posts/nope/hide', { token: b, body: { hidden: true } })).status, 404);
+});

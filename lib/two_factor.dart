@@ -1,0 +1,105 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'api.dart';
+import 'theme.dart';
+
+class TwoFactorPage extends StatefulWidget {
+  const TwoFactorPage({super.key});
+  @override
+  State<TwoFactorPage> createState() => _TwoFactorState();
+}
+
+class _TwoFactorState extends State<TwoFactorPage> {
+  final password = TextEditingController(), code = TextEditingController();
+  bool? on;
+  String? secret, url;
+  var codes = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  Future<void> load() => sync(context, () async {
+        final r = await api('account/2fa');
+        if (mounted) setState(() => on = r['on']);
+      });
+
+  @override
+  void dispose() {
+    password.dispose();
+    code.dispose();
+    super.dispose();
+  }
+
+  Future<void> next() => sync(context, () async {
+        if (on == true) {
+          await api('account/2fa/disable', {'password': password.text, 'code': code.text.trim()});
+          on = false;
+        } else if (secret == null) {
+          final r = await api('account/2fa/setup', {'password': password.text});
+          secret = r['secret'];
+          url = r['url'];
+        } else {
+          final r = await api('account/2fa/enable', {'code': code.text.trim()});
+          codes = List<String>.from(r['codes']);
+          on = true;
+          secret = null;
+        }
+        password.clear();
+        code.clear();
+        if (mounted) setState(() {});
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget field(TextEditingController c, String hint, {bool hidden = false}) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: CupertinoTextField(controller: c, obscureText: hidden, placeholder: hint));
+    final pass = t(context, 'Password', 'كلمة المرور'), otp = t(context, 'Code', 'الكود');
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين'))),
+      child: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          if (on == null)
+            CupertinoButton(onPressed: load, child: Text(t(context, 'Load', 'تحميل')))
+          else if (codes.isNotEmpty) ...[
+            Text(t(context, 'Save these recovery codes somewhere safe. Each works once and they are not shown again.',
+                'احفظ أكواد الاسترداد في مكان آمن. كل كود يعمل مرة واحدة ولن تظهر مجدداً.')),
+            const SizedBox(height: 12),
+            Text(codes.join('\n'), textDirection: TextDirection.ltr, textAlign: TextAlign.center),
+            CupertinoButton(
+                onPressed: () => Clipboard.setData(ClipboardData(text: codes.join('\n'))),
+                child: Text(t(context, 'Copy codes', 'نسخ الأكواد'))),
+          ] else ...[
+            Text(on!
+                ? t(context, 'Two-factor sign-in is on. Enter your password and a code to turn it off.',
+                    'التحقق بخطوتين مفعّل. أدخل كلمة المرور وكوداً لإيقافه.')
+                : secret == null
+                    ? t(context, 'Add a second step using an authenticator app.', 'أضف خطوة ثانية باستخدام تطبيق مصادقة.')
+                    : t(context, 'Add this key to your authenticator app, then enter the 6-digit code.',
+                        'أضف هذا المفتاح إلى تطبيق المصادقة ثم أدخل الكود المكون من 6 أرقام.')),
+            if (secret != null) ...[
+              const SizedBox(height: 12),
+              Text(secret!, textDirection: TextDirection.ltr, textAlign: TextAlign.center),
+              CupertinoButton(
+                  onPressed: () => Clipboard.setData(ClipboardData(text: secret!)),
+                  child: Text(t(context, 'Copy key', 'نسخ المفتاح'))),
+              CupertinoButton(
+                  onPressed: () => sync(context, () async => launchUrl(Uri.parse(url!))),
+                  child: Text(t(context, 'Open authenticator', 'فتح تطبيق المصادقة'))),
+            ],
+            if (on! || secret == null) field(password, pass, hidden: true),
+            if (on! || secret != null) field(code, otp),
+            const SizedBox(height: 16),
+            CupertinoButton.filled(
+                onPressed: next,
+                child: Text(on! ? t(context, 'Turn off', 'إيقاف') : t(context, 'Continue', 'متابعة'))),
+          ],
+        ]),
+      ),
+    );
+  }
+}

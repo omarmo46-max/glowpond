@@ -1,0 +1,61 @@
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+final darkProvider = StateProvider((_) => true);
+final motionProvider = StateProvider((_) => true);
+final arabicProvider = StateProvider((_) => false);
+
+const navy = Color(0xFF0D1026), pink = Color(0xFFFF5DA2), teal = Color(0xFF2EF2C9),
+    yellow = Color(0xFFFFD84D), violet = Color(0xFF8B6CFF);
+
+String t(BuildContext c, String en, String ar) =>
+    Localizations.localeOf(c).languageCode == 'ar' ? ar : en;
+
+bool still(BuildContext c) =>
+    MediaQuery.disableAnimationsOf(c) ||
+    View.of(c).platformDispatcher.accessibilityFeatures.reduceMotion;
+
+CupertinoThemeData glowTheme(bool dark, bool arabic) {
+  final ink = dark ? const Color(0xFFF2F3FF) : navy;
+  final apple = defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+  var body = TextStyle(inherit: false, fontSize: 17, color: ink,
+      fontFamily: 'CupertinoSystemText', textBaseline: TextBaseline.alphabetic);
+  if (arabic) {
+    body = GoogleFonts.cairo(textStyle: body);
+  } else if (!apple) {
+    body = GoogleFonts.inter(textStyle: body);
+  }
+  return CupertinoThemeData(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primaryColor: dark ? teal : const Color(0xFF4B2FD1),
+    scaffoldBackgroundColor: dark ? navy : const Color(0xFFF5F6FF),
+    barBackgroundColor: (dark ? navy : const Color(0xFFFFFFFF)).withValues(alpha: .72),
+    textTheme: CupertinoTextThemeData(
+      textStyle: body,
+      navTitleTextStyle: body.copyWith(fontWeight: FontWeight.w600),
+      navLargeTitleTextStyle: body.copyWith(fontSize: 34, fontWeight: FontWeight.w800),
+    ),
+  );
+}
+
+class Glass extends StatelessWidget {
+  const Glass({super.key, required this.child, this.blur = true});
+  final bool blur;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          enabled: blur,
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: ColoredBox(
+            color: CupertinoTheme.of(context).barBackgroundColor,
+            child: Padding(padding: const EdgeInsets.all(16), child: child),
+          ),
+        ),
+      );
+}

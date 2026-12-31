@@ -1,0 +1,82 @@
+import { BadRequestException, Body, Controller, Get, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import * as argon2 from 'argon2';
+import { randomInt } from 'crypto';
+import { sendMail } from './mail';
+import { Auth, Db, session, str } from './core';
+
+export const GRACE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Deletes accounts whose 14-day grace period has ended. */
+export const purge = (db: Db) => db.user.deleteMany({ where: { deleteAt: { lte: new Date() } } });
+
+@Controller('account')
+@UseGuards(Auth)
+export class AccountApi {
+  constructor(private db: Db) {}
+
+  @Get('export')
+  export(@Req() r: any) {
+    return this.db.user.findUniqueOrThrow({
+      where: { id: r.userId },
+      select: { username: true, email: true, birthDate: true, memberships: true, posts: true, comments: true, votes: true, commentVotes: true, messages: true },
+    });
+  }
+
+  @Post('verify/send')
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  async sendCode(@Req() r: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (u.verified) return { ok: true };
+    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    const data = { hash: await argon2.hash(code), expiresAt: new Date(Date.now() + 15 * 60000), attempts: 0 };
+    await this.db.verifyCode.upsert({ where: { userId: u.id }, create: { userId: u.id, ...data }, update: data });
+    await sendMail(u.email, 'Glowpond email code', `Your code is ${code}. It works for 15 minutes.`);
+    return { ok: true };
+  }
+
+  @Post('verify')
+  async verify(@Req() r: any, @Body() b: any) {
+    const code = str(b.code, 6, 6);
+    const bad = () => new BadRequestException('Wrong or expired code');
+    // Count the try before checking it: 5 tries per code.
+    const open = await this.db.verifyCode.updateMany({ where: { userId: r.userId, attempts: { lt: 5 }, expiresAt: { gt: new Date() } }, data: { attempts: { increment: 1 } } });
+    const row = open.count ? await this.db.verifyCode.findUnique({ where: { userId: r.userId } }) : null;
+    if (!row || !(await argon2.verify(row.hash, code))) throw bad();
+    await this.db.$transaction([
+      this.db.user.update({ where: { id: r.userId }, data: { verified: true } }),
+      this.db.verifyCode.deleteMany({ where: { userId: r.userId } }),
+    ]);
+    return { ok: true };
+  }
+
+  /** Changing the password signs out every other device. */
+  @Post('password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async password(@Req() r: any, @Body() b: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (!(await argon2.verify(u.password, str(b.current, 128)))) throw new UnauthorizedException('Wrong password');
+    const password = await argon2.hash(str(b.next, 128, 8));
+    const next = await this.db.user.update({ where: { id: u.id }, data: { password, tokenVersion: { increment: 1 } } });
+    return session(u.id, next.tokenVersion);
+  }
+
+  /** Hides the profile and posts and signs out everywhere. Signing in again undoes it. */
+  @Post('pause')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async pause(@Req() r: any, @Body() b: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (!(await argon2.verify(u.password, str(b.password, 128)))) throw new UnauthorizedException('Wrong password');
+    await this.db.user.update({ where: { id: u.id }, data: { pausedAt: new Date(), tokenVersion: { increment: 1 } } });
+    return { ok: true };
+  }
+
+  @Post('delete')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async remove(@Req() r: any, @Body() b: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (!(await argon2.verify(u.password, str(b.password, 128)))) throw new UnauthorizedException('Wrong password');
+    await this.db.user.update({ where: { id: u.id }, data: { deleteAt: new Date(Date.now() + GRACE_MS) } });
+    return { ok: true };
+  }
+}

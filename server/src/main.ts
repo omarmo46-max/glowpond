@@ -1,0 +1,42 @@
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import { PondApi } from './ponds';
+import { UsersApi } from './users';
+import { MeApi } from './me';
+import { TotpApi } from './totp';
+import { AccountApi, purge } from './account';
+import { AuthApi, ContentApi } from './api';
+import { Auth, Db, secret } from './core';
+import { ChatApi, Live } from './chat';
+import { ModApi } from './mod';
+import { MediaApi } from './media';
+import { SearchApi } from './search';
+import { BotsApi } from './bots';
+import { Admin, AdminApi } from './admin';
+
+@Module({
+  imports: [ThrottlerModule.forRoot({
+    throttlers: [{ ttl: 60000, limit: 120 }],
+    // With REDIS_URL the rate limits are shared between servers and survive restarts.
+    storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
+  })],
+  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi],
+  providers: [Db, Auth, Live, Admin, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+class App {}
+
+async function start() {
+  secret();
+  const app = await NestFactory.create(App);
+  const db = app.get(Db);
+  for (const name of ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
+    await db.pond.upsert({ where: { name }, create: { name }, update: {} });
+  await purge(db);
+  setInterval(() => purge(db).catch(console.error), 60 * 60 * 1000);
+  app.get(Live).attach(app.getHttpServer());
+  await app.listen(3000);
+}
+start();

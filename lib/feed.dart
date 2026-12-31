@@ -1,0 +1,812 @@
+import 'video.dart';
+import 'dart:math';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'account.dart';
+import 'api.dart';
+import 'bloop.dart';
+import 'decorate.dart';
+import 'draft.dart';
+import 'edit.dart';
+import 'stickers.dart';
+import 'style.dart';
+import 'effects.dart';
+import 'extras.dart';
+import 'game.dart';
+import 'me.dart';
+import 'models.dart';
+import 'motion.dart';
+import 'profile.dart';
+import 'progress.dart';
+import 'scenes.dart';
+import 'social.dart';
+import 'sounds.dart';
+import 'theme.dart';
+
+void _open(BuildContext c, Widget page) =>
+    Navigator.of(c, rootNavigator: true).push(CupertinoPageRoute(builder: (_) => page));
+
+class Feed extends ConsumerStatefulWidget {
+  const Feed({super.key});
+  @override
+  ConsumerState<Feed> createState() => _FeedState();
+}
+
+class _FeedState extends ConsumerState<Feed> {
+  int sort = 0;
+  bool following = false;
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(storeProvider);
+    final posts = s.visible.where((p) => !following || s.joined.contains(p.pond) || s.following.contains(p.author)).toList()
+      ..sort((a, b) => switch (sort) {
+            0 => b.hot.compareTo(a.hot),
+            1 => a.age - b.age,
+            2 => b.total - a.total,
+            _ => b.rising.compareTo(a.rising),
+          });
+    return CupertinoPageScaffold(
+      child: CustomScrollView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          slivers: [
+        CupertinoSliverNavigationBar(
+          largeTitle: const Text('Glowpond'),
+          leading: CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => _open(context, const Alerts()),
+              child: const Icon(CupertinoIcons.bell, semanticLabel: 'Notifications')),
+          trailing: CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => _open(context, s.user == null ? const SignUp() : const Composer()),
+              child: const Icon(CupertinoIcons.square_pencil, semanticLabel: 'New post')),
+        ),
+        // Bloop dives deeper the further you pull.
+        CupertinoSliverRefreshControl(
+          refreshTriggerPullDistance: 110,
+          refreshIndicatorExtent: 70,
+          onRefresh: () async {
+            HapticFeedback.mediumImpact();
+            if (online) await reload(s);
+          },
+          builder: (_, mode, pulled, trigger, extent) => ClipRect(
+            child: OverflowBox(
+              maxHeight: double.infinity,
+              alignment: Alignment.bottomCenter,
+              child: Transform.rotate(
+                angle: (pulled / trigger).clamp(0.0, 1.0) * .35,
+                child: Bloop(
+                    size: (pulled * .55).clamp(0.0, 60.0),
+                    mood: mode == RefreshIndicatorMode.drag ? Mood.happy : Mood.surprised),
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          sliver: SliverList.list(children: [
+            CupertinoSlidingSegmentedControl<bool>(
+              groupValue: following,
+              onValueChanged: (v) => setState(() => following = v!),
+              children: {false: Text(t(context, 'Discover', 'اكتشف')), true: Text(t(context, 'Following', 'المتابَعة'))},
+            ),
+            const SizedBox(height: 8),
+            CupertinoSlidingSegmentedControl<int>(
+              groupValue: sort,
+              onValueChanged: (v) => setState(() => sort = v!),
+              children: {0: Text(t(context, 'Hot', 'رائج')), 1: Text(t(context, 'New', 'جديد')), 2: Text(t(context, 'Top', 'الأعلى')), 3: Text(t(context, 'Rising', 'صاعد'))},
+            ),
+            if (s.loading) const Padding(padding: EdgeInsets.all(24), child: SlowLoader()),
+            if (!s.loading && (s.failed || posts.isEmpty))
+              Padding(padding: const EdgeInsets.all(32), child: Column(children: [
+                if (s.failed) BloopScene(s.offline ? Scene.frozen : Scene.pipe) else const Bloop(mood: Mood.sleepy),
+                Text(
+                    s.failed
+                        ? t(context, "Couldn't reach the pond.", 'تعذر الوصول إلى البركة.')
+                        : t(context, 'Nothing here yet. Be the first splash.', 'لا شيء هنا بعد. كن أول من يصنع موجة.'),
+                    textAlign: TextAlign.center),
+                if (s.failed)
+                  CupertinoButton(
+                      onPressed: () {
+                        s.change(() => s.loading = true);
+                        reload(s);
+                      },
+                      child: Text(t(context, 'Try again', 'حاول مرة أخرى'))),
+              ])),
+            for (final p in posts) Appear(p, key: ObjectKey(p), child: Press(child: PostCard(p))),
+            if (s.cursor != null)
+              CupertinoButton(
+                  onPressed: s.loadingMore ? null : () => sync(context, () => loadMore(s)),
+                  child: s.loadingMore
+                      ? const CupertinoActivityIndicator()
+                      : Text(t(context, 'Load older posts', 'تحميل منشورات أقدم'))),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class PostCard extends ConsumerWidget {
+  const PostCard(this.post, {super.key, this.full = false});
+  final Post post;
+  final bool full;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(storeProvider);
+    Widget button(IconData i, String label, VoidCallback f, [Color? color]) => CupertinoButton(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        onPressed: () {
+          HapticFeedback.selectionClick();
+          play(ref, label == 'Free award' ? 'award' : 'drop');
+          f();
+        },
+        // The chosen action pops with a small spring.
+        child: AnimatedScale(
+            scale: color == null ? 1 : 1.22,
+            duration: Duration(milliseconds: still(context) ? 0 : 450),
+            curve: Curves.elasticOut,
+            child: Icon(i, semanticLabel: label, color: color)));
+    final joined = s.joined.contains(post.pond);
+    // Pond Weather: a quick read of how busy a pond is.
+    final sunny = s.posts.where((p) => p.pond == post.pond && p.age < 24).isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: GestureDetector(
+        onTap: full ? null : () => _open(context, PostPage(post)),
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          postMenu(context, s, post, full: full);
+        },
+        child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('p/${post.pond}', style: const TextStyle(color: pink, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 6),
+            Icon(sunny ? CupertinoIcons.sun_max_fill : CupertinoIcons.moon_zzz_fill, size: 16, color: yellow),
+            const Spacer(),
+            CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: () {
+                  if (s.user == null) {
+                    _open(context, const SignUp());
+                    return;
+                  }
+                  s.change(() => joined ? s.joined.remove(post.pond) : s.joined.add(post.pond));
+                  sync(context, () => api('ponds/${post.pond}/${joined ? 'leave' : 'join'}', {}));
+                },
+                child: Text(joined ? t(context, 'Joined', 'منضم') : t(context, 'Join', 'انضم'))),
+            button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full)),
+          ]),
+          Row(children: [
+            Framed(post.author == s.user ? s.frame : post.frame,
+                child: Avatar(post.author == s.user ? s.avatar : post.avatar,
+                    size: 28, photo: post.author == s.user ? s.photo : post.photo)),
+            const SizedBox(width: 6),
+            GestureDetector(
+                onTap: () => _open(context, UserPage(post.author)),
+                child: NameTag(post.author, post.author == s.user ? s.nameFx : post.nameFx)),
+            if (post.userFlair != null)
+              Flexible(child: Text('  ${post.userFlair}', overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: teal, fontSize: 13))),
+            if (s.user != null && s.user != post.author)
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                onPressed: () {
+                  s.change(() => s.following.contains(post.author)
+                      ? s.following.remove(post.author)
+                      : s.following.add(post.author));
+                  sync(context, () => api('users/${post.author}/follow', {}));
+                },
+                child: Text(s.following.contains(post.author)
+                    ? t(context, 'Following', 'تتابعه') : t(context, 'Follow', 'متابعة')),
+              ),
+          ]),
+          if (post.ai)
+            Text(t(context, 'Made with AI', 'صُنع بالذكاء الاصطناعي'), style: const TextStyle(color: violet, fontSize: 13)),
+          if (post.removed != null && full) const Center(child: BloopScene(Scene.lost)),
+          if (post.removed != null)
+            Text('${t(context, 'Removed. Reason:', 'أزيل. السبب:')} ${post.removed}'),
+          if (post.flair != null)
+            Text('# ${post.flair}', style: const TextStyle(color: yellow, fontWeight: FontWeight.w700)),
+          FxText(post.text, post.fx),
+          if (post.edited)
+            Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+          if (post.image != null) PostImage(post.image!),
+          if (post.video != null) PostVideo(post.video!, key: ValueKey(post.video)),
+          if (post.sticker != null) Sticker(post.sticker!),
+          Extras(post, s),
+          Row(children: [
+            button(CupertinoIcons.arrow_up_circle, 'Ripple Up',
+                () {
+              if (online && s.user == null) {
+                _open(context, const SignUp());
+                return;
+              }
+              s.change(() => post.vote = post.vote == 1 ? 0 : 1);
+              sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
+            }, post.vote == 1 ? yellow : null),
+            Ripple(post.vote, child: AnimatedSwitcher(
+                duration: Duration(milliseconds: still(context) ? 0 : 250),
+                transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(
+                    position: Tween(begin: const Offset(0, .6), end: Offset.zero).animate(a), child: child)),
+                child: Text('${post.total}', key: ValueKey(post.total)))),
+            button(CupertinoIcons.arrow_down_circle, 'Ripple Down',
+                () {
+              if (online && s.user == null) {
+                _open(context, const SignUp());
+                return;
+              }
+              s.change(() => post.vote = post.vote == -1 ? 0 : -1);
+              sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
+            }, post.vote == -1 ? violet : null),
+            button(CupertinoIcons.gift, 'Free award', () {
+              if (post.awarded || s.user == post.author) return;
+              if (online && s.user == null) {
+                _open(context, const SignUp());
+                return;
+              }
+              fireflies(context);
+              toast(context, t(context, 'Fireflies sent ✨', 'اليراعات وصلت ✨'));
+              sync(context, () => api('posts/${post.id}/award', {}));
+              s.change(() {
+                post.awarded = true;
+                post.awards++;
+                s.notes.insert(0, 'Firefly award sent to ${post.author}');
+              });
+            }, post.awarded ? yellow : null),
+            Text('${post.awards}'),
+            const Spacer(),
+            button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
+                () {
+              if (online && s.user == null) {
+                _open(context, const SignUp());
+                return;
+              }
+              s.change(() => post.saved = !post.saved);
+              toast(context, post.saved ? t(context, 'Saved ✓', 'تم الحفظ ✓') : t(context, 'Removed from saved', 'أزيل من المحفوظات'));
+              sync(context, () => api('posts/${post.id}/save', {'saved': post.saved}));
+            }),
+          ]),
+        ])),
+      ),
+    );
+  }
+}
+
+class PostPage extends ConsumerStatefulWidget {
+  const PostPage(this.post, {super.key});
+  final Post post;
+  @override
+  ConsumerState<PostPage> createState() => _PostPageState();
+}
+
+class _PostPageState extends ConsumerState<PostPage> {
+  final input = TextEditingController();
+  Comment? replyTo;
+  final folded = <Comment>{};
+  var order = 0; // 0 top, 1 new, 2 old
+  var spans = <Span>[];
+  var old = '';
+  var busy = false;
+
+  void typed(String now) => setState(() {
+        spans = shiftSpans(old, now, spans);
+        old = now;
+      });
+
+  Future<void> pickEffect() async {
+    // Read the selection before the sheet takes focus.
+    final r = input.selection;
+    final fx = !r.isValid || r.isCollapsed
+        ? null
+        : await showCupertinoModalPopup<Fx>(
+            context: context,
+            builder: (c) => CupertinoActionSheet(
+                  actions: [
+                    for (final f in Fx.values)
+                      CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, f), child: Text(fxName(c, f)))
+                  ],
+                  cancelButton: CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+                ));
+    if (fx == null || !mounted) return;
+    final next = addSpan(spans, input.text, r.start, r.end, fx, 2);
+    if (next != null) setState(() => spans = next);
+  }
+
+  Future<void> submit() async {
+    final s = ref.read(storeProvider);
+    final text = input.text;
+    if (busy || text.trim().isEmpty) return;
+    if (s.user == null) {
+      _open(context, const SignUp());
+      return;
+    }
+    if (online) {
+      busy = true;
+      final ok = await send(text, null, spans);
+      busy = false;
+      if (!ok || !mounted) return; // Keep the text so nothing is lost.
+    } else {
+      s.change(() => (replyTo?.replies ?? widget.post.comments).add(Comment(s.user!, text, spans)));
+    }
+    HapticFeedback.lightImpact();
+    setState(() {
+      replyTo = null;
+      spans = [];
+      old = '';
+      input.clear();
+    });
+  }
+
+  Future<void> rate(Comment c, int value) async {
+    final s = ref.read(storeProvider);
+    if (online && (s.user == null || c.id == null)) {
+      if (s.user == null) _open(context, const SignUp());
+      return;
+    }
+    final before = c.vote;
+    HapticFeedback.selectionClick();
+    s.change(() => c.vote = before == value ? 0 : value);
+    if (!online) return;
+    var ok = false;
+    await sync(context, () async {
+      await api('comments/${c.id}/vote', {'value': c.vote});
+      ok = true;
+    });
+    if (!ok) s.change(() => c.vote = before);
+  }
+
+  Widget arrow(Comment c, int value, IconData icon, String label, Color color) => CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      onPressed: () => rate(c, value),
+      child: Icon(icon, size: 20, semanticLabel: label, color: c.vote == value ? color : null));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => sync(context, () => loadComments(ref.read(storeProvider), widget.post)));
+  }
+
+  Future<bool> send(String text, String? sticker, [List<Span> fx = const [], String? video, String? image]) async {
+    var ok = false;
+    await sync(context, () async {
+      final s = ref.read(storeProvider);
+      await api('posts/${widget.post.id}/comments',
+          {'text': text, 'sticker': sticker, 'video': video, 'image': image, 'parentId': replyTo?.id, 'effects': spansJson(fx)});
+      ok = true;
+      await loadComments(s, widget.post);
+    });
+    return ok;
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> edit(Comment c) async {
+    final s = ref.read(storeProvider);
+    await Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
+        builder: (_) => EditText(c.text, c.fx, save: (text, fx) async {
+              if (fx.length > 2) return false;
+              var ok = !online;
+              await sync(context, () async {
+                await api('comments/${c.id}/edit', {'text': text, 'effects': spansJson(fx)});
+                ok = true;
+              });
+              if (ok) {
+                s.change(() {
+                  c.text = text;
+                  c.fx = fx;
+                  c.edited = true;
+                });
+              }
+              return ok;
+            })));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> menu(Comment c) async {
+    final s = ref.read(storeProvider);
+    final own = s.user != null && c.author == s.user;
+    HapticFeedback.mediumImpact();
+    final pick = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (m) => CupertinoActionSheet(
+              actions: [
+                CupertinoActionSheetAction(
+                    onPressed: () => Navigator.pop(m, 'reply'), child: Text(t(m, 'Reply', 'رد'))),
+                if (own && (c.id != null || !online))
+                  CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(m, 'edit'),
+                      child: Text(t(m, 'Edit comment', 'تعديل التعليق'))),
+                if (own)
+                  CupertinoActionSheetAction(
+                      isDestructiveAction: true,
+                      onPressed: () => Navigator.pop(m, 'delete'),
+                      child: Text(t(m, 'Delete comment', 'حذف التعليق'))),
+                if (!own && s.user != null && c.id != null)
+                  CupertinoActionSheetAction(
+                      isDestructiveAction: true,
+                      onPressed: () => Navigator.pop(m, 'report'),
+                      child: Text(t(m, 'Report comment', 'الإبلاغ عن التعليق'))),
+              ],
+              cancelButton: CupertinoActionSheetAction(
+                  onPressed: () => Navigator.pop(m), child: Text(t(m, 'Cancel', 'إلغاء'))),
+            ));
+    if (!mounted || pick == null) return;
+    if (pick == 'reply') setState(() => replyTo = c);
+    if (pick == 'edit') await edit(c);
+    if (pick == 'report') await sync(context, () => api('comments/${c.id}/report', {'reason': 'abuse'}));
+    if (pick == 'delete') {
+      if (!online) {
+        s.change(() => c.deleted = true);
+      } else if (c.id != null) {
+        await sync(context, () async {
+          await api('comments/${c.id}/delete', {});
+          await loadComments(s, widget.post);
+        });
+        if (mounted) setState(() => replyTo = null);
+      }
+    }
+  }
+
+  List<Comment> sorted(List<Comment> list) => [...list]..sort((a, b) => switch (order) {
+        0 => b.total != a.total ? b.total - a.total : a.at.compareTo(b.at),
+        1 => b.at.compareTo(a.at),
+        _ => a.at.compareTo(b.at),
+      });
+
+  List<Widget> tree(List<Comment> list, int depth) => [
+        for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author))) ...[
+          Padding(
+            padding: EdgeInsetsDirectional.only(start: min(depth, 4) * 18, top: 12),
+            child: GestureDetector(
+              onTap: () => setState(() => folded.contains(c) ? folded.remove(c) : folded.add(c)),
+              onLongPress: c.deleted ? null : () => menu(c),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Builder(builder: (_) {
+                  final s = ref.read(storeProvider);
+                  final own = c.author == s.user;
+                  return Row(mainAxisSize: MainAxisSize.min, children: [
+                    Framed(own ? s.frame : c.frame,
+                        child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo)),
+                    const SizedBox(width: 6),
+                    NameTag(c.author, own ? s.nameFx : c.nameFx),
+                    if (c.userFlair != null) Text('  ${c.userFlair}', style: const TextStyle(color: teal, fontSize: 13)),
+                  ]);
+                }),
+                if ((widget.post.flair == 'AMA' && c.author == widget.post.author) || folded.contains(c))
+                  Text('${widget.post.flair == 'AMA' && c.author == widget.post.author ? 'AMA host' : ''}${folded.contains(c) ? '  [+]' : ''}', style: const TextStyle(color: violet)),
+                if (!folded.contains(c))
+                  c.deleted ? Text(t(context, '[deleted]', '[محذوف]')) : FxText(c.text, c.fx),
+                if (!folded.contains(c) && !c.deleted && c.edited)
+                  Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+                if (!folded.contains(c) && !c.deleted && c.sticker != null) Sticker(c.sticker!, size: 60),
+                if (!folded.contains(c) && !c.deleted && c.image != null) PostImage(c.image!),
+                if (!folded.contains(c) && !c.deleted && c.video != null) PostVideo(c.video!, key: ValueKey(c.video)),
+                if (!folded.contains(c) && !c.deleted)
+                  Row(children: [
+                    arrow(c, 1, CupertinoIcons.arrow_up_circle, 'Ripple Up', yellow),
+                    Ripple(c.vote, child: Text('${c.total}')),
+                    arrow(c, -1, CupertinoIcons.arrow_down_circle, 'Ripple Down', violet),
+                    CupertinoButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        onPressed: () => setState(() => replyTo = c),
+                        child: Text(t(context, 'Reply', 'رد'))),
+                  ]),
+              ]),
+            ),
+          ),
+          if (!folded.contains(c)) ...tree(c.replies, depth + 1),
+        ]
+      ];
+
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        navigationBar: CupertinoNavigationBar(middle: Text('p/${widget.post.pond}')),
+        child: SafeArea(child: Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
+            PostCard(widget.post, full: true),
+            const SizedBox(height: 12),
+            CupertinoSlidingSegmentedControl<int>(
+              groupValue: order,
+              onValueChanged: (v) => setState(() => order = v!),
+              children: {0: Text(t(context, 'Top', 'الأعلى')), 1: Text(t(context, 'New', 'الأحدث')), 2: Text(t(context, 'Old', 'الأقدم'))},
+            ),
+            if (online && widget.post.comments.length >= 4) CupertinoButton(
+                onPressed: () => sync(context, () async {
+                      final lang = Localizations.localeOf(context).languageCode;
+                      final r = await api('posts/${widget.post.id}/summary?lang=$lang');
+                      if (!context.mounted) return;
+                      await showCupertinoModalPopup<void>(
+                          context: context,
+                          builder: (c) => CupertinoActionSheet(
+                                title: Text(t(context, 'AI summary, may contain mistakes', 'ملخص بالذكاء الاصطناعي وقد يخطئ')),
+                                message: Text(r['text']),
+                                cancelButton: CupertinoActionSheetAction(
+                                    onPressed: () => Navigator.pop(c), child: Text(t(context, 'Close', 'إغلاق'))),
+                              ));
+                    }),
+                child: Text(t(context, 'Summarize discussion', 'لخّص المناقشة'))),
+            if (widget.post.comments.isEmpty)
+              Padding(padding: const EdgeInsets.all(24), child: Column(children: [
+                const Bloop(size: 80, mood: Mood.sleepy),
+                Text(t(context, 'No comments yet. Start the ripple.', 'لا توجد تعليقات بعد. ابدأ أنت الموجة.'),
+                    textAlign: TextAlign.center),
+              ])),
+            ...tree(widget.post.comments, 0),
+          ])),
+          if (replyTo != null)
+            CupertinoButton(
+                onPressed: () => setState(() => replyTo = null),
+                child: Text('${t(context, 'Cancel reply to', 'إلغاء الرد على')} ${replyTo!.author}')),
+          if (online && ref.read(storeProvider).user != null) CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final name = await uploadVideo();
+                    if (name != null && mounted) await send('', null, const [], name);
+                  }),
+              child: Text(t(context, 'Reply with a video', 'رد بفيديو'))),
+          if (online && ref.read(storeProvider).user != null) CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final name = await uploadImage();
+                    if (name != null && mounted) await send('', null, const [], null, name);
+                  }),
+              child: Text(t(context, 'Reply with a photo', 'رد بصورة'))),
+          // Live preview of the effects before sending.
+          if (spans.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: FxText(input.text, spans)),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: CupertinoTextField(
+              controller: input,
+              onChanged: typed,
+              prefix: TextFieldTapRegion(
+                  child: CupertinoButton(
+                      onPressed: pickEffect,
+                      child: const Icon(CupertinoIcons.sparkles, semanticLabel: 'Text effects'))),
+              suffix: CupertinoButton(
+                  onPressed: () async {
+                    if (ref.read(storeProvider).user == null) {
+                      _open(context, const SignUp());
+                      return;
+                    }
+                    final name = await pickSticker(context);
+                    if (name == null || !mounted) return;
+                    final s = ref.read(storeProvider);
+                    if (online) {
+                      send('', name);
+                    } else {
+                      s.change(() => (replyTo?.replies ?? widget.post.comments)
+                          .add(Comment(s.user!, '')..sticker = name));
+                    }
+                  },
+                  child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
+              placeholder: t(context, 'Add a comment (long-press one for options)', 'أضف تعليقاً (اضغط مطولاً للخيارات)'),
+              onSubmitted: (_) => submit(),
+            ),
+          ),
+        ])),
+      );
+}
+
+class Composer extends ConsumerStatefulWidget {
+  const Composer({super.key, this.initialText = '', this.initialSpans = const []});
+  final String initialText;
+  final List<Span> initialSpans;
+  @override
+  ConsumerState<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends ConsumerState<Composer> {
+  final input = TextEditingController();
+  var spans = <Span>[];
+  var old = '';
+  var pond = 'gaming';
+  String? image, video;
+  var ai = false;
+  String? sticker;
+  var sending = false;
+  String? flair;
+  var delay = 0;
+  final linkInput = TextEditingController(), pollInput = TextEditingController();
+  var images = <String>[];
+  int? draftId;
+  var savedNote = false;
+
+  Future<void> saveDraft() async {
+    final id = draftId ??= DateTime.now().millisecondsSinceEpoch;
+    await putDraft(ref.read(storeProvider).user, Draft(id: id, pond: pond, text: input.text, spans: spans,
+        sticker: sticker, flair: flair, link: linkInput.text, poll: pollInput.text, delay: delay,
+        image: image, images: images, video: video, ai: ai));
+    if (mounted) setState(() => savedNote = true);
+  }
+
+  Future<void> openDrafts() async {
+    final d = await Navigator.of(context).push(CupertinoPageRoute<Draft>(
+        builder: (_) => Drafts(ref.read(storeProvider).user)));
+    if (d == null || !mounted) return;
+    setState(() {
+      draftId = d.id;
+      pond = d.pond;
+      input.text = old = d.text;
+      spans = [...d.spans];
+      sticker = d.sticker;
+      flair = d.flair;
+      linkInput.text = d.link;
+      pollInput.text = d.poll;
+      delay = d.delay;
+      image = d.image;
+      video = d.video;
+      ai = d.ai;
+      images = [...d.images];
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    input.text = old = widget.initialText;
+    spans = [...widget.initialSpans];
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    linkInput.dispose();
+    pollInput.dispose();
+    super.dispose();
+  }
+
+  void changed(String now) => setState(() {
+        savedNote = false;
+        spans = shiftSpans(old, now, spans);
+        old = now;
+      });
+
+  void apply(Fx fx) {
+    final r = input.selection;
+    if (!r.isValid || r.isCollapsed) return;
+    final next = addSpan(spans, input.text, r.start, r.end, fx, 5);
+    if (next != null) setState(() => spans = next);
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        navigationBar: CupertinoNavigationBar(
+          middle: Text(t(context, 'New post', 'منشور جديد')),
+          trailing: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: sending || input.text.trim().isEmpty
+                ? null
+                : () async {
+                    final s = ref.read(storeProvider);
+                    final post = Post(pond, s.user!, input.text, fx: spans)..sticker = sticker
+                      ..image = image
+                      ..video = video
+                      ..ai = ai
+                      ..flair = flair
+                      ..link = linkInput.text.trim().isEmpty ? null : linkInput.text.trim()
+                      ..images = images
+                      ..poll = pollInput.text.split('\n').map((o) => o.trim()).where((o) => o.isNotEmpty).toList();
+                    if (post.poll.length == 1 || post.poll.length > 6) {
+                      showCupertinoDialog<void>(context: context, barrierDismissible: true,
+                          builder: (c) => CupertinoAlertDialog(content: Text(t(c, 'A poll needs 2-6 options.', 'الاستطلاع يحتاج من 2 إلى 6 اختيارات.'))));
+                      return;
+                    }
+                    post.counts = List.filled(post.poll.length, 0);
+                    var ok = !online;
+                    setState(() => sending = true);
+                    await sync(context, () async {
+                      await api('ponds/$pond/join', {});
+                      final r = await api('ponds/$pond/posts',
+                          {'text': post.text, 'effects': spansJson(post.fx), 'sticker': post.sticker, 'image': post.image, 'video': post.video, 'ai': post.ai,
+                           'images': post.images, 'link': post.link, 'poll': post.poll,
+                           'flair': post.flair, 'delayHours': delay});
+                      post.id = r['id'];
+                      ok = true;
+                    });
+                    if (!mounted) return;
+                    setState(() => sending = false);
+                    if (!ok) return;
+                    // A published draft is no longer a draft.
+                    if (draftId != null) await removeDraft(s.user, draftId!);
+                    if (!context.mounted) return;
+                    // A scheduled post appears in the feed when its time comes.
+                    if (delay == 0) s.change(() => s.posts.add(post));
+                    Navigator.pop(context);
+                  },
+            child: Text(t(context, 'Post', 'نشر')),
+          ),
+        ),
+        child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+          Wrap(children: [
+            for (final p in ref.watch(storeProvider).ponds.keys)
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () => setState(() => pond = p),
+                  child: Text('${pond == p ? '✓ ' : ''}p/$p')),
+          ]),
+          if ((ref.watch(storeProvider).ponds[pond] ?? '').isNotEmpty)
+            Glass(blur: false, child: Text(ref.watch(storeProvider).ponds[pond]!)),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            CupertinoButton(
+                onPressed: saveDraft,
+                child: Text(savedNote ? t(context, 'Draft saved ✓', 'تم الحفظ ✓') : t(context, 'Save draft', 'حفظ مسودة'))),
+            CupertinoButton(onPressed: openDrafts, child: Text(t(context, 'My drafts', 'مسوداتي'))),
+          ]),
+          const SizedBox(height: 12),
+          // The chosen pond's rules stay in view while writing.
+          if ((ref.watch(storeProvider).ponds[pond] ?? '').isNotEmpty)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Glass(blur: false, child: Text(
+                '${t(context, 'Pond rules', 'قواعد البركة')}\n${ref.watch(storeProvider).ponds[pond]}',
+                style: const TextStyle(fontSize: 13)))),
+          CupertinoTextField(controller: input, onChanged: changed, maxLines: 5,
+              placeholder: t(context, 'Write, select a word, pick an effect', 'اكتب ثم حدد كلمة واختر تأثيراً')),
+          TextFieldTapRegion(child: Wrap(children: [
+            for (final fx in Fx.values)
+              CupertinoButton(padding: const EdgeInsets.all(8), onPressed: () => apply(fx), child: Text(fxName(context, fx))),
+          ])),
+          Text('${spans.length}/5'),
+          const SizedBox(height: 12),
+          Glass(child: FxText(input.text, spans)),
+          if (image != null) PostImage(image!),
+          if (video != null) PostVideo(video!, key: ValueKey(video)),
+          if (video != null) CupertinoButton(
+              onPressed: () => setState(() => video = null),
+              child: Text(t(context, 'Remove video', 'إزالة الفيديو'))),
+          for (final n in images) PostImage(n),
+          CupertinoTextField(controller: linkInput, keyboardType: TextInputType.url,
+              placeholder: t(context, 'Link (https://...)', 'رابط (https://...)')),
+          const SizedBox(height: 8),
+          CupertinoTextField(controller: pollInput, maxLines: 4,
+              placeholder: t(context, 'Poll: one option per line (optional)', 'استطلاع: اختيار في كل سطر (اختياري)')),
+          Wrap(children: [
+            for (final f in ['Question', 'Discussion', 'News', 'Meme', 'AMA'])
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () => setState(() => flair = flair == f ? null : f),
+                  child: Text('${flair == f ? '✓ ' : ''}$f')),
+          ]),
+          if (online) CupertinoSlidingSegmentedControl<int>(
+            groupValue: delay,
+            onValueChanged: (v) => setState(() => delay = v!),
+            children: {0: Text(t(context, 'Now', 'الآن')), 1: const Text('+1h'), 6: const Text('+6h'), 24: const Text('+24h')},
+          ),
+          if (online && images.length < 3) CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final name = await uploadImage(edit: (b) => decorate(context, b));
+                    if (!mounted || name == null) return;
+                    setState(() {
+                      if (image == null) {
+                        image = name;
+                      } else {
+                        images = [...images, name];
+                      }
+                    });
+                  }),
+              child: Text(t(context, 'Add photo', 'أضف صورة'))),
+          if (online && video == null) CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final name = await uploadVideo();
+                    if (mounted && name != null) setState(() => video = name);
+                  }),
+              child: Text(t(context, 'Add video', 'أضف فيديو'))),
+          if (image != null || video != null) Row(children: [
+            Expanded(child: Text(t(context, 'Photo or video made with AI', 'الصورة أو الفيديو من صنع الذكاء الاصطناعي'))),
+            CupertinoSwitch(value: ai, onChanged: (v) => setState(() => ai = v)),
+          ]),
+          if (sticker != null) Sticker(sticker!),
+          CupertinoButton(
+              onPressed: () async {
+                final name = await pickSticker(context);
+                if (!mounted || name == null) return;
+                play(ref, 'bloop');
+                setState(() => sticker = name);
+              },
+              child: Text(t(context, 'Add sticker', 'أضف ملصقاً'))),
+        ])),
+      );
+}

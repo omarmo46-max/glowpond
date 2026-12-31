@@ -1,0 +1,247 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+model User {
+  id          String   @id @default(cuid())
+  username    String   @unique
+  email       String   @unique
+  password    String
+  birthDate   DateTime
+  deleteAt    DateTime?
+  pausedAt    DateTime?
+  totp        String?
+  totpPending String?
+  totpStep    Int       @default(0)
+  recovery    String[]  @default([])
+  tokenVersion Int     @default(0)
+  resetCode    ResetCode?
+  verified     Boolean @default(false)
+  verifyCode   VerifyCode?
+  hidden       Hidden[]
+  avatar      Int[]     @default([])
+  photo       String?
+  nameFx      String?
+  frame       Int      @default(0)
+  bio         String    @default("")
+  banner      Int       @default(0)
+  createdAt   DateTime  @default(now())
+  muted       String[]  @default([])
+  notices     Notice[]
+  memberships Membership[]
+  posts       Post[]
+  comments    Comment[]
+  votes       Vote[]
+  messages    Message[]
+  dmsSent     DmThread[] @relation("from")
+  dmsGot      DmThread[] @relation("to")
+  saves       Save[]
+  awards      Award[]
+  pollVotes   PollVote[]
+  commentVotes CommentVote[]
+}
+model Pond {
+  name    String       @id
+  rules   String       @default("")
+  blockedWords String[] @default([])
+  members Membership[]
+  posts   Post[]
+}
+model Membership {
+  userId String
+  pondId String
+  role   Role    @default(MEMBER)
+  banned Boolean @default(false)
+  flair  String?
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pond   Pond    @relation(fields: [pondId], references: [name])
+  @@id([userId, pondId])
+}
+model Post {
+  id        String    @id @default(cuid())
+  pondId    String
+  authorId  String
+  text      String
+  effects   Json      @default("[]")
+  removed   String?
+  editedAt  DateTime?
+  image     String?
+  video    String?
+  ai        Boolean   @default(false)
+  images    String[]  @default([])
+  link      String?
+  flair     String?
+  poll      String[]  @default([])
+  pollVotes PollVote[]
+  sticker   String?
+  createdAt DateTime  @default(now())
+  pond      Pond      @relation(fields: [pondId], references: [name])
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments  Comment[]
+  votes     Vote[]
+  reports   Report[]
+  hidden    Hidden[]
+  appeal    Appeal?
+  saves     Save[]
+  awards    Award[]
+}
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  parentId  String?
+  authorId  String
+  text      String
+  sticker   String?
+  video     String?
+  image     String?
+  effects   Json     @default("[]")
+  deleted   Boolean  @default(false)
+  editedAt  DateTime?
+  reports   CommentReport[]
+  votes     CommentVote[]
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+model Vote {
+  userId String
+  postId String
+  value  Int
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([userId, postId])
+}
+model Report {
+  id         String @id @default(cuid())
+  postId     String
+  reporterId String
+  reason     String
+  post       Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@unique([postId, reporterId])
+}
+model ModAction {
+  id        String   @id @default(cuid())
+  modId     String
+  postId    String
+  reason    String
+  createdAt DateTime @default(now())
+}
+model Message {
+  id        String   @id @default(cuid())
+  room      String
+  authorId  String
+  text      String
+  createdAt DateTime @default(now())
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  @@index([room, createdAt])
+}
+model DmThread {
+  id       String  @id @default(cuid())
+  fromId   String
+  toId     String
+  accepted Boolean @default(false)
+  blocked  Boolean @default(false)
+  from     User    @relation("from", fields: [fromId], references: [id], onDelete: Cascade)
+  to       User    @relation("to", fields: [toId], references: [id], onDelete: Cascade)
+  @@unique([fromId, toId])
+}
+model MessageReport {
+  messageId  String
+  reporterId String
+  reason     String
+  createdAt  DateTime @default(now())
+  @@id([messageId, reporterId])
+}
+model Follow {
+  followerId String
+  followed   String
+  @@id([followerId, followed])
+}
+model Save {
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([userId, postId])
+}
+model Award {
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([userId, postId])
+}
+model PollVote {
+  userId String
+  postId String
+  option Int
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([userId, postId])
+}
+model Notice {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  actor     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+}
+model CommentVote {
+  userId    String
+  commentId String
+  value     Int
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  @@id([userId, commentId])
+}
+model Appeal {
+  id        String   @id @default(cuid())
+  postId    String   @unique
+  text      String
+  status    String   @default("open")
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+model Block {
+  blockerId String
+  blocked   String
+  @@id([blockerId, blocked])
+}
+model CommentReport {
+  commentId  String
+  reporterId String
+  reason     String
+  comment    Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  @@id([commentId, reporterId])
+}
+model ResetCode {
+  userId    String   @id
+  hash      String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+model VerifyCode {
+  userId    String   @id
+  hash      String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+model Hidden {
+  userId String
+  postId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([userId, postId])
+}

@@ -1,0 +1,146 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'api.dart';
+import 'feed.dart';
+import 'models.dart';
+import 'moderation.dart';
+import 'theme.dart';
+
+Future<String?> ask(BuildContext context, String title, [String initial = '']) {
+  var value = initial;
+  return showCupertinoDialog<String>(
+      context: context,
+      builder: (c) => CupertinoAlertDialog(
+            title: Text(title),
+            content: CupertinoTextFormFieldRow(initialValue: initial, maxLines: 4, minLines: 1, onChanged: (v) => value = v),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c, value.trim()), child: const Text('OK')),
+            ],
+          ));
+}
+
+class Ponds extends ConsumerWidget {
+  const Ponds({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(storeProvider);
+    return CupertinoPageScaffold(
+      navigationBar: const CupertinoNavigationBar(middle: Text('Ponds')),
+      child: SafeArea(child: ListView(children: [
+        if (s.user != null)
+          CupertinoButton(
+              child: Text(t(context, 'Create a Pond', 'أنشئ Pond')),
+              onPressed: () async {
+                final name = (await ask(context, t(context, 'Pond name', 'اسم المجتمع')))?.toLowerCase();
+                if (name == null || !context.mounted) return;
+                if (!RegExp(r'^[a-z0-9_]{3,21}$').hasMatch(name) || s.ponds.containsKey(name)) return;
+                var ok = !online;
+                await sync(context, () async {
+                  await api('ponds', {'name': name});
+                  ok = true;
+                });
+                if (ok) {
+                  s.change(() {
+                    s.ponds[name] = '';
+                    s.joined.add(name);
+                  });
+                }
+              }),
+        for (final p in s.ponds.keys)
+          CupertinoListTile(
+              title: Text('p/$p'),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => PondPage(p)))),
+      ])),
+    );
+  }
+}
+
+class PondPage extends ConsumerWidget {
+  const PondPage(this.name, {super.key});
+  final String name;
+
+  Future<void> member(BuildContext context, String action, String label) async {
+    final who = await ask(context, label);
+    if (who == null || who.isEmpty || !context.mounted) return;
+    await sync(context, () => api('ponds/$name/members', {'username': who, 'action': action}));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(storeProvider);
+    final rules = s.ponds[name] ?? '';
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text('p/$name')),
+      child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        Text(rules.isEmpty ? t(context, 'No rules yet.', 'لا توجد قواعد بعد.') : rules),
+        // The server rejects these for anyone who is not a moderator.
+        if (online && s.user != null && s.joined.contains(name))
+          Wrap(children: [
+            CupertinoButton(
+                child: Text(t(context, 'Mod tools', 'أدوات الإشراف')),
+                onPressed: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(builder: (_) => Moderation(pond: name)))),
+            CupertinoButton(
+                child: Text(t(context, 'Edit rules', 'تعديل القواعد')),
+                onPressed: () async {
+                  final text = await ask(context, t(context, 'Rules', 'القواعد'), rules);
+                  if (text == null || !context.mounted) return;
+                  await sync(context, () async {
+                    await api('ponds/$name/rules', {'rules': text});
+                    s.change(() => s.ponds[name] = text);
+                  });
+                }),
+            for (final a in {'ban': t(context, 'Ban', 'حظر'), 'unban': t(context, 'Unban', 'فك الحظر'), 'mod': t(context, 'Make mod', 'تعيين مشرف')}.entries)
+              CupertinoButton(onPressed: () => member(context, a.key, a.value), child: Text(a.value)),
+          ]),
+        if (online && s.user != null && s.joined.contains(name))
+          CupertinoButton(
+              child: Text(t(context, 'My flair here', 'شارتي هنا')),
+              onPressed: () async {
+                final flair = await ask(context, t(context, 'Flair (20), empty to remove', 'الشارة (20)، فارغ للإزالة'));
+                if (flair == null || !context.mounted) return;
+                await sync(context, () async {
+                  await api('ponds/$name/flair', {'flair': flair});
+                  await reload(s);
+                });
+              }),
+        for (final p in s.visible.where((p) => p.pond == name)) ...[
+          PostCard(p, key: ObjectKey(p)),
+          if (online && s.user != null && s.joined.contains(name))
+            CupertinoButton(
+                child: Text(t(context, 'Remove (mods)', 'إزالة (للمشرفين)')),
+                onPressed: () async {
+                  final why = await ask(context, t(context, 'Reason', 'السبب'));
+                  if (why == null || why.isEmpty || !context.mounted) return;
+                  await sync(context, () async {
+                    await api('posts/${p.id}/remove', {'reason': why});
+                    s.change(() => p.removed = why);
+                  });
+                }),
+        ],
+      ])),
+    );
+  }
+}
+
+/// Bloop's four-step welcome, skippable.
+Future<void> tour(BuildContext context) async {
+  final steps = [
+    t(context, 'Home: Discover and Following.', 'الرئيسية: اكتشف والمتابَعة.'),
+    t(context, 'Ripple Up or Down to vote.', 'صوّت بموجة لأعلى أو لأسفل.'),
+    t(context, 'Select a word to make it glow.', 'حدد كلمة لتجعلها تتوهج.'),
+    t(context, 'Join a Pond that fits you.', 'انضم لمجتمع يناسبك.'),
+  ];
+  for (final step in steps) {
+    if (!context.mounted) return;
+    final next = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(title: const Text('Bloop'), content: Text(step), actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Skip', 'تخطي'))),
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Next', 'التالي'))),
+            ]));
+    if (next != true) return;
+  }
+}

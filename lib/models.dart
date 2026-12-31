@@ -1,0 +1,131 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+enum Fx { rainbow, neon, shine, sparkle, wave, fire, ice, glitch, shake, typewriter, gradient, spoiler }
+
+class Span {
+  Span(this.start, this.end, this.fx);
+  final int start, end;
+  final Fx fx;
+}
+
+/// Keeps effects in place while typing; drops the ones that were edited.
+List<Span> shiftSpans(String old, String now, List<Span> spans) {
+  var a = 0;
+  while (a < old.length && a < now.length && old[a] == now[a]) {
+    a++;
+  }
+  var b = old.length, c = now.length;
+  while (b > a && c > a && old[b - 1] == now[c - 1]) {
+    b--;
+    c--;
+  }
+  return [
+    for (final s in spans)
+      if (s.end <= a) s else if (s.start >= b) Span(s.start + c - b, s.end + c - b, s.fx)
+  ];
+}
+
+/// Adds an effect, replacing any it overlaps. Arabic grows to whole words so
+/// letters stay joined. Returns null when the limit is reached.
+List<Span>? addSpan(List<Span> spans, String text, int start, int end, Fx fx, int max) {
+  if (RegExp(r'[\u0600-\u06FF]').hasMatch(text.substring(start, end))) {
+    final space = RegExp(r'\s');
+    while (start > 0 && !space.hasMatch(text[start - 1])) {
+      start--;
+    }
+    while (end < text.length && !space.hasMatch(text[end])) {
+      end++;
+    }
+  }
+  final kept = spans.where((s) => s.end <= start || s.start >= end).toList();
+  return kept.length >= max ? null : [...kept, Span(start, end, fx)];
+}
+
+class Comment {
+  Comment(this.author, this.text, [this.fx = const []]);
+  final String author;
+  String text;
+  List<Span> fx;
+  bool edited = false;
+  int score = 0, vote = 0;
+  String? userFlair;
+  Fx? nameFx;
+  int frame = 0;
+  DateTime at = DateTime.now();
+  int get total => score + vote;
+  String? sticker, id, photo, video, image;
+  bool deleted = false;
+  var avatar = <int>[];
+  final replies = <Comment>[];
+}
+
+class Post {
+  Post(this.pond, this.author, this.text, {this.fx = const [], this.score = 1, this.age = 0});
+  final String pond, author;
+  String text;
+  List<Span> fx;
+  bool edited = false;
+  final int score, age; // age in hours
+  int vote = 0;
+  bool saved = false, awarded = false, ai = false;
+  String? video, image, link, flair, photo;
+  var avatar = <int>[];
+  var images = <String>[], poll = <String>[];
+  var counts = <int>[];
+  int? choice;
+  int awards = 0;
+  String? userFlair;
+  Fx? nameFx;
+  int frame = 0;
+  String? removed;
+  String? sticker, id;
+  final comments = <Comment>[];
+  int get total => score + vote;
+  double get rising => age < 24 ? total / (age + 1) : -1;
+  double get hot => total / ((age + 2) * (age + 2));
+}
+
+class Store extends ChangeNotifier {
+  static const demo = String.fromEnvironment('API_URL') == '';
+  bool loading = !demo, failed = false, admin = false, loadingMore = false;
+  bool verified = true; // false only when the server says so
+  /// Date of the oldest post of the last feed page; null when there are no more.
+  String? cursor;
+  String? user, photo;
+  Fx? nameFx;
+  int frame = 0, glow = 0;
+  var avatar = <int>[];
+  final hidden = <Post>{}; // demo posts have no id
+  final hiddenIds = <String>{};
+  final blocked = <String>{};
+  final following = <String>{};
+  final reports = <Post, String>{};
+  final notes = <String>[];
+  Iterable<Post> get visible => posts.where(
+      (p) => p.removed == null && !hidden.contains(p) && !hiddenIds.contains(p.id) && !blocked.contains(p.author));
+  var ponds = <String, String>{for (final p in ['gaming', 'food', 'cats', 'anime', 'music', 'tech']) p: ''};
+  final favs = <String>{};
+  final recent = <String>[];
+  var bots = <String>{};
+  bool offline = false; // the last load never reached the server
+  final joined = <String>{'gaming'};
+  final posts = <Post>[
+    if (demo) ...[
+    Post('gaming', 'mossy', 'What game got you through a rough week?',
+        fx: [Span(5, 9, Fx.rainbow)], score: 128, age: 5)
+      ..comments.add(Comment('ribbit', 'A cozy farming one, every time.')
+        ..replies.add(Comment('mossy', 'Great pick.'))),
+    Post('food', 'taco_newt', 'Hot take: cold pizza is breakfast.',
+        fx: [Span(10, 20, Fx.fire)], score: 64, age: 1),
+    Post('cats', 'luna', 'ليلى قطتي نامت على الكيبورد تاني',
+        fx: [Span(10, 14, Fx.wave)], score: 210, age: 30),
+    ],
+  ];
+  void change(VoidCallback f) {
+    f();
+    notifyListeners();
+  }
+}
+
+final storeProvider = ChangeNotifierProvider((_) => Store());

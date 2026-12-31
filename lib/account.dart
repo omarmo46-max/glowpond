@@ -1,0 +1,325 @@
+import 'dart:async';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'api.dart';
+import 'bloop.dart';
+import 'feed.dart';
+import 'info.dart';
+import 'models.dart';
+import 'ponds.dart';
+import 'profile.dart';
+import 'progress.dart';
+import 'session.dart';
+import 'theme.dart';
+
+class SignUp extends ConsumerStatefulWidget {
+  const SignUp({super.key});
+  @override
+  ConsumerState<SignUp> createState() => _SignUpState();
+}
+
+class _SignUpState extends ConsumerState<SignUp> {
+  var name = '', email = '', password = '', totp = '';
+  DateTime? birth;
+  var agreed = false;
+  final picks = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final taken = {'mossy', 'luna', 'ribbit', 'you', 'admin'}.contains(name);
+    final valid = RegExp(r'^[a-z0-9_]{3,20}$').hasMatch(name) && !taken;
+    final oldEnough = birth != null && !birth!.isAfter(DateTime(now.year - 13, now.month, now.day));
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Join the pond', 'انضم للبركة'))),
+      child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
+        const Center(child: Bloop(mood: Mood.party)),
+        CupertinoTextField(
+            placeholder: t(context, 'Username', 'اسم المستخدم'),
+            onChanged: (v) => setState(() => name = v.trim().toLowerCase())),
+        if (name.isNotEmpty)
+          Text(valid ? t(context, 'Available', 'متاح') : taken
+              ? '${t(context, 'Taken. Try', 'مستخدم. جرّب')} ${name}_glow'
+              : t(context, '3-20 letters, numbers or _', 'من 3 إلى 20 حرفاً إنجليزياً أو رقماً أو _')),
+        if (online) ...[
+          CupertinoTextField(placeholder: 'Email', onChanged: (v) => email = v.trim()),
+          CupertinoTextField(placeholder: 'Password (8+)', obscureText: true, onChanged: (v) => password = v),
+          CupertinoTextField(placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)'), onChanged: (v) => totp = v.trim()),
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(
+                  CupertinoPageRoute<void>(builder: (_) => const ForgotPassword())),
+              child: Text(t(context, 'Forgot password?', 'نسيت كلمة المرور؟'))),
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(
+                  CupertinoPageRoute(builder: (_) => Account(ref.read(storeProvider)))),
+              child: Text(t(context, 'I have an account', 'لدي حساب'))),
+        ],
+        const SizedBox(height: 16),
+        Text(t(context, 'Birthday', 'تاريخ الميلاد')),
+        SizedBox(height: 130, child: CupertinoDatePicker(
+            mode: CupertinoDatePickerMode.date, maximumDate: now, initialDateTime: now,
+            onDateTimeChanged: (d) => setState(() => birth = d))),
+        Row(children: [
+          CupertinoSwitch(value: agreed, onChanged: (v) => setState(() => agreed = v)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(t(context, 'I will be kind, post no spam, and share nothing illegal.',
+              'سأكون لطيفاً، بلا سبام ولا محتوى غير قانوني.'))),
+        ]),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const InfoPage.rules())),
+              child: Text(t(context, 'Read the rules', 'اقرأ القواعد'))),
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const InfoPage.privacy())),
+              child: Text(t(context, 'Privacy', 'الخصوصية'))),
+        ]),
+        const SizedBox(height: 16),
+        Text(t(context, 'Pick at least 3 interests', 'اختر 3 اهتمامات على الأقل')),
+        Wrap(children: [
+          for (final i in ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
+            CupertinoButton(
+                onPressed: () => setState(() => picks.contains(i) ? picks.remove(i) : picks.add(i)),
+                child: Text(picks.contains(i) ? '✓ $i' : i)),
+        ]),
+        CupertinoButton.filled(
+          onPressed: valid && oldEnough && agreed && picks.length >= 3
+              ? () async {
+                  final s = ref.read(storeProvider);
+                  if (online) {
+                    var ok = false;
+                    await sync(context, () async {
+                      await signIn('auth/register', {'username': name, 'email': email, 'password': password, 'totp': totp,
+                          'birthDate': birth!.toIso8601String()}, s);
+                      for (final p in picks) {
+                        await api('ponds/$p/join', {});
+                      }
+                      ok = true;
+                    });
+                    if (!ok || !context.mounted) return;
+                  }
+                  s.change(() {
+                    s.user = name;
+                    s.joined.addAll(picks);
+                  });
+                  if (online) {
+                    // Can be skipped; the same page stays available in Settings.
+                    Navigator.of(context).pushReplacement(
+                        CupertinoPageRoute<void>(builder: (_) => VerifyEmail(s)));
+                  } else {
+                    Navigator.pop(context);
+                  }
+                }
+              : null,
+          child: Text(t(context, 'Dive in', 'اغطس')),
+        ),
+      ])),
+    );
+  }
+}
+
+class Profile extends ConsumerWidget {
+  const Profile({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(storeProvider);
+    final mine = s.posts.where((p) => p.author == s.user).toList();
+    return CupertinoPageScaffold(
+      child: CustomScrollView(slivers: [
+        CupertinoSliverNavigationBar(largeTitle: Text(s.user ?? t(context, 'Guest', 'زائر'))),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          sliver: SliverList.list(children: [
+            if (s.user != null) Progress(s) else const Center(child: Bloop()),
+            if (s.user == null)
+              CupertinoButton.filled(
+                  onPressed: () => Navigator.of(context, rootNavigator: true)
+                      .push(CupertinoPageRoute(builder: (_) => const SignUp())),
+                  child: Text(t(context, 'Sign up', 'سجّل'))),
+            for (final p in mine) PostCard(p),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class Search extends ConsumerStatefulWidget {
+  const Search({super.key});
+  @override
+  ConsumerState<Search> createState() => _SearchState();
+}
+
+class _SearchState extends ConsumerState<Search> {
+  var q = '';
+  String? pond;
+  Timer? wait;
+  Map? remote; // server results for the current words
+  var kind = 0; // 0 all, 1 posts, 2 ponds, 3 people
+  final box = TextEditingController();
+  static final recent = <String>[]; // kept until the app closes
+
+  void remember(String words) {
+    if (words.length < 2) return;
+    recent..remove(words)..insert(0, words);
+    if (recent.length > 8) recent.removeLast();
+  }
+
+  /// Asks the server shortly after typing stops, and ignores late answers.
+  void ask() {
+    wait?.cancel();
+    setState(() => remote = null);
+    if (!online || q.length < 2) return;
+    wait = Timer(const Duration(milliseconds: 400), () => sync(context, () async {
+          final words = q, where = pond;
+          final r = await api('search?q=${Uri.encodeQueryComponent(words)}${where == null ? '' : '&pond=$where'}') as Map;
+          if (mounted && words == q && where == pond) setState(() => remote = r);
+        }));
+  }
+
+  @override
+  void dispose() {
+    wait?.cancel();
+    box.dispose();
+    super.dispose();
+  }
+
+  void open(Widget page) =>
+      Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(builder: (_) => page));
+
+  List<Widget> serverResults() {
+    final r = remote;
+    if (r == null) return [if (q.length >= 2) const Padding(padding: EdgeInsets.all(24), child: CupertinoActivityIndicator())];
+    final s = ref.read(storeProvider);
+    final posts = (r['posts'] as List).where((p) => !s.blocked.contains(p['author'])).toList();
+    return [
+      for (final String name in kind == 0 || kind == 2 ? r['ponds'] : const [])
+        CupertinoListTile(title: Text('p/$name'), trailing: const CupertinoListTileChevron(), onTap: () => open(PondPage(name))),
+      for (final String name in kind == 0 || kind == 3 ? r['users'] : const [])
+        if (!s.blocked.contains(name))
+          CupertinoListTile(title: Text(name), trailing: const CupertinoListTileChevron(), onTap: () => open(UserPage(name))),
+      for (final p in kind <= 1 ? posts : const [])
+        CupertinoListTile(
+            title: Text(p['text']),
+            subtitle: Text('p/${p['pond']} · ${p['author']}'),
+            onTap: () => sync(context, () async {
+                  final post = await fetchPost(s, p['id']);
+                  if (mounted) open(PostPage(post));
+                })),
+      if ((kind == 1 && posts.isEmpty) || (kind == 2 && (r['ponds'] as List).isEmpty) || (kind == 3 && (r['users'] as List).isEmpty) ||
+          (kind == 0 && posts.isEmpty && (r['ponds'] as List).isEmpty && (r['users'] as List).isEmpty))
+        const Center(child: Bloop(mood: Mood.surprised)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final found = ref.watch(storeProvider).visible.where(
+        (p) => q.isNotEmpty && (pond == null || p.pond == pond) && '${p.text} ${p.pond} ${p.author}'.toLowerCase().contains(q));
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Search', 'بحث'))),
+      child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        CupertinoSearchTextField(
+            controller: box,
+            onSubmitted: (v) => setState(() => remember(v.trim().toLowerCase())),
+            onChanged: (v) {
+              q = v.trim().toLowerCase();
+              ask();
+              setState(() {});
+            }),
+        if (q.isEmpty && recent.isNotEmpty)
+          Wrap(children: [
+            for (final words in recent)
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () {
+                    box.text = words;
+                    q = words;
+                    ask();
+                  },
+                  child: Text('↺ $words')),
+          ]),
+        if (online && q.length >= 2)
+          CupertinoSlidingSegmentedControl<int>(
+            groupValue: kind,
+            onValueChanged: (v) => setState(() => kind = v!),
+            children: {
+              0: Text(t(context, 'All', 'الكل')), 1: Text(t(context, 'Posts', 'منشورات')),
+              2: Text(t(context, 'Ponds', 'برك')), 3: Text(t(context, 'People', 'أشخاص')),
+            },
+          ),
+        Wrap(children: [
+          for (final name in ref.watch(storeProvider).ponds.keys)
+            CupertinoButton(
+                padding: const EdgeInsets.all(8),
+                onPressed: () {
+                  pond = pond == name ? null : name;
+                  ask();
+                },
+                child: Text('${pond == name ? '✓ ' : ''}p/$name')),
+        ]),
+        if (online)
+          ...serverResults()
+        else ...[
+          for (final p in found) PostCard(p, key: ObjectKey(p)),
+          if (q.isNotEmpty && found.isEmpty) const Center(child: Bloop(mood: Mood.surprised)),
+        ],
+      ])),
+    );
+  }
+}
+
+/// Two steps on one page: ask for a code by email, then set a new password.
+class ForgotPassword extends ConsumerStatefulWidget {
+  const ForgotPassword({super.key});
+  @override
+  ConsumerState<ForgotPassword> createState() => _ForgotState();
+}
+
+class _ForgotState extends ConsumerState<ForgotPassword> {
+  final email = TextEditingController(), code = TextEditingController(), password = TextEditingController(), totp = TextEditingController();
+  var sent = false, busy = false;
+
+  @override
+  void dispose() {
+    email.dispose();
+    code.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> next() async {
+    setState(() => busy = true);
+    await sync(context, () async {
+      if (!sent) {
+        await api('auth/forgot', {'email': email.text.trim()});
+        if (mounted) setState(() => sent = true);
+      } else {
+        await signIn('auth/reset', {'email': email.text.trim(), 'code': code.text.trim(), 'password': password.text, 'totp': totp.text.trim()},
+            ref.read(storeProvider));
+        if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Reset password', 'استعادة كلمة المرور'))),
+        child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
+          CupertinoTextField(controller: email, placeholder: 'Email', enabled: !sent, keyboardType: TextInputType.emailAddress),
+          if (sent) ...[
+            const SizedBox(height: 8),
+            Text(t(context, 'If this email has an account, a code is on its way.', 'إذا كان لهذا الإيميل حساب فالكود في الطريق.')),
+            const SizedBox(height: 8),
+            CupertinoTextField(controller: code, placeholder: t(context, '6-digit code', 'الكود (6 أرقام)'), keyboardType: TextInputType.number),
+            const SizedBox(height: 12),
+            CupertinoTextField(controller: password, obscureText: true, placeholder: t(context, 'New password (8+)', 'كلمة المرور الجديدة (8+)')),
+            CupertinoTextField(controller: totp, placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)')),
+          ],
+          const SizedBox(height: 16),
+          CupertinoButton.filled(
+              onPressed: busy ? null : next,
+              child: Text(sent ? t(context, 'Save password', 'حفظ كلمة المرور') : t(context, 'Send code', 'أرسل الكود'))),
+        ])),
+      );
+}

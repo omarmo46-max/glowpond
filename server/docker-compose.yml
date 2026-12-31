@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:17
+    environment: {POSTGRES_PASSWORD: localdev, POSTGRES_DB: glowpond}
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 3s, retries: 20}
+  redis:
+    image: redis:7
+  api:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [uploads:/app/uploads]
+    environment:
+      DATABASE_URL: postgresql://postgres:localdev@db:5432/glowpond
+      TOTP_KEY: ${TOTP_KEY:-}
+      ADMIN_IDS: ${ADMIN_IDS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      REQUIRE_VERIFIED_EMAIL: ${REQUIRE_VERIFIED_EMAIL:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BOT_USERNAMES: ${BOT_USERNAMES:-}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_started}}
+volumes: {data: {}, uploads: {}}

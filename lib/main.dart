@@ -1,0 +1,256 @@
+import 'packs.dart';
+import 'dart:ui';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'account.dart';
+import 'admin.dart';
+import 'api.dart';
+import 'blocked.dart';
+import 'info.dart';
+import 'me.dart';
+import 'models.dart';
+import 'moderation.dart';
+import 'ponds.dart';
+import 'profile.dart';
+import 'bloop.dart';
+import 'chat.dart';
+import 'feed.dart';
+import 'loading.dart';
+import 'session.dart';
+import 'social.dart';
+import 'prefs.dart';
+import 'sounds.dart';
+import 'two_factor.dart';
+import 'theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final box = ProviderContainer();
+  await keepSettings(box);
+  await initPacks();
+  runApp(UncontrolledProviderScope(container: box, child: const GlowpondApp()));
+}
+
+class _Scroll extends CupertinoScrollBehavior {
+  const _Scroll();
+  @override
+  Set<PointerDeviceKind> get dragDevices => PointerDeviceKind.values.toSet();
+}
+
+class GlowpondApp extends ConsumerStatefulWidget {
+  const GlowpondApp({super.key});
+  @override
+  ConsumerState<GlowpondApp> createState() => _AppState();
+}
+
+class _AppState extends ConsumerState<GlowpondApp> {
+  bool splash = true;
+  @override
+  void initState() {
+    super.initState();
+    onExpired = () {
+      final s = ref.read(storeProvider);
+      s.change(() => s.user = null);
+    };
+    reload(ref.read(storeProvider));
+    Future.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => splash = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ar = ref.watch(arabicProvider);
+    return CupertinoApp(
+      title: 'Glowpond',
+      debugShowCheckedModeBanner: false,
+      theme: glowTheme(ref.watch(darkProvider), ar),
+      scrollBehavior: const _Scroll(),
+      locale: Locale(ar ? 'ar' : 'en'),
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(
+            disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c)),
+        child: child!,
+      ),
+      home: splash ? const Splash() : const Shell(),
+    );
+  }
+}
+
+/// Tab bar on phones, sidebar on wide windows.
+class Shell extends StatefulWidget {
+  const Shell({super.key});
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int i = 0;
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      (CupertinoIcons.house_fill, t(context, 'Home', 'الرئيسية')),
+      (CupertinoIcons.search, t(context, 'Search', 'بحث')),
+      (CupertinoIcons.person_fill, t(context, 'Me', 'حسابي')),
+      (CupertinoIcons.chat_bubble_2_fill, t(context, 'Chat', 'الدردشة')),
+      (CupertinoIcons.gear_solid, t(context, 'Settings', 'الإعدادات')),
+    ];
+    const pages = [Feed(), Search(), Profile(), Chats(), Settings()];
+    if (MediaQuery.sizeOf(context).width < 700) {
+      return CupertinoTabScaffold(
+        tabBar: CupertinoTabBar(items: [
+          for (final e in items) BottomNavigationBarItem(icon: Icon(e.$1), label: e.$2)
+        ]),
+        tabBuilder: (_, n) => pages[n],
+      );
+    }
+    return CallbackShortcuts(
+      // Ctrl or Cmd + 1..5 switches sections on desktop.
+      bindings: {
+        for (final (n, k) in [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3,
+            LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5].indexed) ...{
+          SingleActivator(k, control: true): () => setState(() => i = n),
+          SingleActivator(k, meta: true): () => setState(() => i = n),
+        }
+      },
+      child: Focus(autofocus: true, child: CupertinoPageScaffold(
+      child: Row(children: [
+        SizedBox(width: 240, child: SafeArea(child: ListView(children: [
+          for (var n = 0; n < items.length; n++)
+            CupertinoListTile(
+              leading: Icon(items[n].$1), title: Text(items[n].$2),
+              backgroundColor: n == i ? violet.withValues(alpha: .25) : null,
+              onTap: () => setState(() => i = n),
+            ),
+        ]))),
+        Expanded(child: pages[i]),
+      ]),
+    )));
+  }
+}
+
+class Gallery extends StatelessWidget {
+  const Gallery({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final states = [
+      (Mood.happy, t(context, 'Nothing here yet. Be the first splash.', 'لا شيء هنا بعد. كن أول من يصنع موجة.')),
+      (Mood.surprised, t(context, "Bloop can't find that page.", 'لم يجد Bloop هذه الصفحة.')),
+      (Mood.sleepy, t(context, 'The pond froze. Check your connection.', 'تجمدت البركة. تحقق من الإنترنت.')),
+      (Mood.sad, t(context, 'Our pipe broke. Try again soon.', 'انكسرت ماسورة عندنا. حاول بعد قليل.')),
+      (Mood.party, t(context, 'You leveled up!', 'ارتفع مستواك!')),
+    ];
+    return CupertinoPageScaffold(
+      child: CustomScrollView(slivers: [
+        const CupertinoSliverNavigationBar(largeTitle: Text('Bloop')),
+        SliverList.list(children: [
+          const Padding(padding: EdgeInsets.all(24), child: LilyLoader()),
+          for (final s in states)
+            Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+              Bloop(mood: s.$1),
+              Text(s.$2, textAlign: TextAlign.center),
+            ])),
+          const SizedBox(height: 100),
+        ]),
+      ]),
+    );
+  }
+}
+
+class Settings extends ConsumerWidget {
+  const Settings({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget row(String label, StateProvider<bool> p) => CupertinoListTile(
+        title: Text(label),
+        trailing: CupertinoSwitch(value: ref.watch(p), onChanged: (v) => ref.read(p.notifier).state = v));
+    return CupertinoPageScaffold(
+      child: CustomScrollView(slivers: [
+        CupertinoSliverNavigationBar(largeTitle: Text(t(context, 'Settings', 'الإعدادات'))),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(children: [
+          row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
+          row(t(context, 'Animations', 'الحركات'), motionProvider),
+          row('العربية', arabicProvider),
+          if (ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                title: Text(t(context, 'My page', 'صفحتي')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
+                    builder: (_) => UserPage(ref.read(storeProvider).user!)))),
+          for (final e in {
+            t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
+            t(context, 'Blocked users', 'المحظورون'): const BlockedUsers(),
+            t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
+            t(context, 'Community rules', 'قواعد المجتمع'): const InfoPage.rules(),
+            t(context, 'Privacy', 'الخصوصية'): const InfoPage.privacy(),
+            if (online && ref.watch(storeProvider).user != null) t(context, 'Inbox', 'الوارد'): const Inbox(),
+            if (online && ref.watch(storeProvider).user != null)
+              t(context, 'Removed posts and appeals', 'المزال والاستئناف'): const Moderation(),
+          }.entries)
+            CupertinoListTile(
+                title: Text(e.key),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => e.value))),
+          row(t(context, 'Sounds', 'الأصوات'), soundProvider),
+          CupertinoListTile(
+              title: const Text('Ponds'),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute(builder: (_) => const Ponds()))),
+          CupertinoListTile(
+              title: Text(t(context, 'Bloop tour', 'جولة Bloop')),
+              onTap: () => tour(context)),
+          if (ref.watch(storeProvider).user != null) ...[
+            if (online) CupertinoListTile(
+                title: Text(t(context, 'Copy my data', 'نسخ بياناتي')),
+                onTap: () => exportData(context)),
+            if (online && !ref.watch(storeProvider).verified) CupertinoListTile(
+                title: Text(t(context, 'Verify email', 'تأكيد الإيميل')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => VerifyEmail(ref.read(storeProvider))))),
+            if (online) CupertinoListTile(
+                title: Text(t(context, 'Change password', 'تغيير كلمة المرور')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => const ChangePassword()))),
+            CupertinoListTile(
+                title: Text(t(context, 'Log out', 'تسجيل الخروج')),
+                onTap: () => signOut(ref.read(storeProvider))),
+            CupertinoListTile(
+                title: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => const TwoFactorPage()))),
+            CupertinoListTile(
+                title: Text(t(context, 'Pause account', 'إيقاف الحساب مؤقتاً')),
+                onTap: () => pauseAccount(context, ref.read(storeProvider))),
+            CupertinoListTile(
+                title: Text(t(context, 'Delete account', 'حذف الحساب'), style: const TextStyle(color: CupertinoColors.systemRed)),
+                onTap: () => deleteAccount(context, ref.read(storeProvider))),
+          ],
+          if (ref.watch(storeProvider).admin) CupertinoListTile(
+              title: const Text('Admin'),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute(builder: (_) => const AdminPage()))),
+          CupertinoListTile(
+              title: const Text('Bloop'),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute(builder: (_) => const Gallery()))),
+          if (!online) CupertinoListTile(
+              title: Text(t(context, 'Mod queue', 'طابور البلاغات')),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute(builder: (_) => const ModQueue()))),
+        ])),
+      ]),
+    );
+  }
+}

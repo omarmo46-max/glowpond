@@ -1,0 +1,41 @@
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Auth, Db, str } from './core';
+
+@Controller()
+export class UsersApi {
+  constructor(private db: Db) {}
+
+  /** Public fields only: never email or birth date. */
+  @Get('users/:name')
+  async profile(@Param('name') name: string) {
+    const u = await this.db.user.findUnique({ where: { username: name.toLowerCase() } });
+    if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
+    const [followers, following, glow, awards, commentGlow] = await Promise.all([
+      this.db.follow.count({ where: { followed: u.username } }),
+      this.db.follow.count({ where: { followerId: u.id } }),
+      this.db.vote.aggregate({ _sum: { value: true }, where: { post: { authorId: u.id, removed: null } } }),
+      this.db.award.count({ where: { post: { authorId: u.id, removed: null } } }),
+      this.db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: u.id, post: { removed: null } } } }),
+    ]);
+    return { username: u.username, avatar: u.avatar, photo: u.photo, bio: u.bio, banner: u.banner,
+      joined: u.createdAt, followers, following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
+  }
+
+  @Post('users/:name/block') @UseGuards(Auth)
+  async block(@Req() r: any, @Param('name') name: string, @Body() b: any) {
+    const key = { blockerId: r.userId, blocked: name.toLowerCase() };
+    if (b.blocked === false) await this.db.block.deleteMany({ where: key });
+    else {
+      if (!(await this.db.user.findUnique({ where: { username: key.blocked } }))) throw new NotFoundException('No such user');
+      await this.db.block.upsert({ where: { blockerId_blocked: key }, create: key, update: {} });
+    }
+    return { ok: true };
+  }
+
+  @Post('me/profile') @UseGuards(Auth)
+  async edit(@Req() r: any, @Body() b: any) {
+    if (!Number.isInteger(b.banner) || b.banner < 0 || b.banner > 3) throw new BadRequestException('Bad banner');
+    await this.db.user.update({ where: { id: r.userId }, data: { bio: str(b.bio, 160, 0).trim(), banner: b.banner } });
+    return { ok: true };
+  }
+}

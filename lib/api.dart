@@ -1,0 +1,359 @@
+import 'dart:typed_data';
+import 'dart:convert';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'models.dart';
+
+/// Empty API_URL means demo mode with local data only.
+const apiUrl = String.fromEnvironment('API_URL');
+const online = apiUrl != '';
+const _vault = FlutterSecureStorage();
+
+/// Lets the UI drop the user when the token expires.
+VoidCallback? onExpired;
+
+Future<void> signOut(Store s) async {
+  if (online) await _vault.delete(key: 'token');
+  s.change(() {
+    s.user = null;
+    s.admin = false;
+    s.verified = true;
+    s.avatar = [];
+    s.photo = null;
+    s.nameFx = null;
+    s.frame = 0;
+    s.glow = 0;
+    s.joined.clear();
+    s.following.clear();
+    s.blocked.clear();
+    s.hidden.clear();
+    s.hiddenIds.clear();
+  });
+}
+
+Future<dynamic> api(String path, [Object? body]) async {
+  final token = await _vault.read(key: 'token');
+  final headers = {'content-type': 'application/json', if (token != null) 'authorization': 'Bearer $token'};
+  final url = Uri.parse('$apiUrl/$path');
+  final r = await (body == null
+          ? http.get(url, headers: headers)
+          : http.post(url, headers: headers, body: jsonEncode(body)))
+      .timeout(const Duration(seconds: 10));
+  if (r.statusCode == 401 && !path.startsWith('auth') && path != 'account/delete' && path != 'account/pause' && path != 'account/password') {
+    await _vault.delete(key: 'token');
+    onExpired?.call();
+  }
+  final data = r.body.isEmpty ? null : jsonDecode(r.body);
+  if (r.statusCode >= 400) throw Exception(data is Map ? data['message'] : r.statusCode);
+  return data;
+}
+
+Future<void> sync(BuildContext context, Future<void> Function() job) async {
+  if (!online) return;
+  try {
+    await job();
+  } catch (e) {
+    if (!context.mounted) return;
+    await showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(content: Text('$e'), actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: const Text('OK'))
+            ]));
+  }
+}
+
+Fx? _fx(String? name) => name == null ? null : Fx.values.asNameMap()[name];
+
+List<Span> _spans(List? list) =>
+    [for (final e in list ?? []) Span(e['start'], e['end'], Fx.values.byName(e['fx']))];
+
+List<Map<String, Object>> spansJson(List<Span> s) =>
+    [for (final e in s) {'start': e.start, 'end': e.end, 'fx': e.fx.name}];
+
+/// Loads everything and records whether it worked, so the feed can say so.
+Future<void> reload(Store s) async {
+  try {
+    await loadAll(s);
+    s.failed = false;
+  } catch (e) {
+    debugPrint('$e');
+    s.failed = true;
+    s.offline = RegExp('SocketException|ClientException|TimeoutException').hasMatch('$e');
+  }
+  s.change(() => s.loading = false);
+}
+
+Future<void> loadAll(Store s) async {
+  if (!online) return;
+  var mine = <String, int>{};
+  String? user;
+  var admin = false, verified = true;
+  var joined = <String>[];
+  var follows = <String>[];
+  var blocked = <String>[], hiddenIds = <String>[];
+  var saved = <String>[], awarded = <String>[];
+  var choices = <String, int>{};
+  var avatar = <int>[];
+  String? photo, nameFx;
+  var frame = 0, glow = 0;
+  if (await _vault.read(key: 'token') != null) {
+    try {
+      final me = await api('me');
+      user = me['username'];
+      admin = me['admin'] == true;
+      verified = me['verified'] != false;
+      joined = List<String>.from(me['ponds']);
+      follows = List<String>.from(me['following']);
+      blocked = List<String>.from(me['blocked']);
+      hiddenIds = List<String>.from(me['hidden'] ?? []);
+      mine = Map<String, int>.from(me['votes']);
+      saved = List<String>.from(me['saved']);
+      choices = Map<String, int>.from(me['choices']);
+      avatar = List<int>.from(me['avatar']);
+      photo = me['photo'];
+      nameFx = me['nameFx'];
+      frame = me['frame'];
+      glow = me['glow'];
+      awarded = List<String>.from(me['awarded']);
+    } catch (_) {}
+  }
+  final posts = await api('posts') as List;
+  final ponds = await api('ponds') as List;
+  try {
+    s.bots = Set<String>.from(await api('bots') as List);
+  } catch (e) {
+    debugPrint('$e'); // A missing label must not stop the feed.
+  }
+  s.change(() {
+    s.ponds = {for (final p in ponds) p['name'] as String: p['rules'] as String};
+    s.user = user;
+    s.admin = admin;
+    s.verified = verified;
+    s.cursor = posts.length == 50 ? posts.last['createdAt'] as String : null;
+    s.avatar = avatar;
+    s.photo = photo;
+    s.nameFx = _fx(nameFx);
+    s.frame = frame;
+    s.glow = glow;
+    s.joined
+      ..clear()
+      ..addAll(joined);
+    s.blocked
+      ..clear()
+      ..addAll(blocked);
+    s.hiddenIds
+      ..clear()
+      ..addAll(hiddenIds);
+    s.following
+      ..clear()
+      ..addAll(follows);
+    s.posts
+      ..clear()
+      ..addAll([
+        for (final p in posts) parsePost(p, mine, saved, awarded, choices)
+      ]);
+  });
+}
+
+Future<void> loadComments(Store s, Post post) async {
+  if (!online) return;
+  final rows = await api('posts/${post.id}/comments') as List;
+  var mine = <String, int>{};
+  if (s.user != null) mine = Map<String, int>.from((await api('me'))['commentVotes']);
+  final byId = <String, Comment>{
+    for (final r in rows) r['id']: Comment(r['author']['username'], r['text'], _spans(r['effects']))
+      ..id = r['id']
+      ..userFlair = r['userFlair']
+      ..vote = mine[r['id']] ?? 0
+      ..score = r['score'] - (mine[r['id']] ?? 0)
+      ..at = DateTime.parse(r['createdAt'])
+      ..sticker = r['sticker']
+      ..video = r['video']
+      ..image = r['image']
+      ..deleted = r['deleted'] == true
+      ..edited = r['editedAt'] != null
+      ..avatar = List<int>.from(r['author']['avatar'])
+      ..photo = r['author']['photo']
+      ..nameFx = _fx(r['author']['nameFx'])
+      ..frame = r['author']['frame']
+  };
+  s.change(() {
+    post.comments.clear();
+    for (final r in rows) {
+      (byId[r['parentId']]?.replies ?? post.comments).add(byId[r['id']]!);
+    }
+  });
+}
+
+class Account extends StatefulWidget {
+  const Account(this.store, {super.key});
+  final Store store;
+  @override
+  State<Account> createState() => _AccountState();
+}
+
+class _AccountState extends State<Account> {
+  final email = TextEditingController(), password = TextEditingController();
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        navigationBar: const CupertinoNavigationBar(middle: Text('Log in')),
+        child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
+          CupertinoTextField(controller: email, placeholder: 'Email'),
+          const SizedBox(height: 12),
+          CupertinoTextField(controller: password, placeholder: 'Password', obscureText: true),
+          const SizedBox(height: 16),
+          CupertinoButton.filled(
+              onPressed: () => sync(context, () async {
+                    await signIn('auth/login', {'email': email.text, 'password': password.text}, widget.store);
+                    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+                  }),
+              child: const Text('Log in')),
+        ])),
+      );
+}
+
+Future<void> signIn(String path, Object body, Store s) async {
+  final r = await api(path, body);
+  await _vault.write(key: 'token', value: r['token']);
+  await loadAll(s);
+}
+
+/// Returns the stored file name, or null if the person cancelled.
+Future<String?> uploadImage({Future<Uint8List?> Function(Uint8List)? edit}) async {
+  final file = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+  if (file == null) return null;
+  var bytes = await file.readAsBytes();
+  if (edit != null) {
+    final edited = await edit(bytes);
+    if (edited == null) return null;
+    bytes = edited;
+  }
+  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media'))
+    ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
+    ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'upload'));
+  final res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 30)));
+  final data = jsonDecode(res.body);
+  if (res.statusCode >= 400) throw Exception(data['message']);
+  return data['name'];
+}
+
+/// Picks a clip of up to a minute and uploads it.
+Future<String?> uploadVideo() async {
+  final file = await ImagePicker().pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 1));
+  if (file == null) return null;
+  if (await file.length() > 30 * 1024 * 1024) throw Exception('Video must be under 30 MB');
+  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media/video'))
+    ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
+    ..files.add(http.MultipartFile.fromBytes('file', await file.readAsBytes(), filename: 'upload'));
+  final res = await http.Response.fromStream(await req.send().timeout(const Duration(minutes: 3)));
+  final data = jsonDecode(res.body);
+  if (res.statusCode >= 400) throw Exception(data['message']);
+  return data['name'];
+}
+
+class PostImage extends StatelessWidget {
+  const PostImage(this.name, {super.key});
+  final String name;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: Image.network('$apiUrl/media/$name',
+              height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: 'Post image',
+              errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(CupertinoIcons.photo))),
+        ),
+      );
+}
+
+Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String> awarded, Map<String, int> choices) =>
+    Post(p['pondId'], p['author']['username'], p['text'],
+              fx: _spans(p['effects']),
+              score: p['score'] - (mine[p['id']] ?? 0),
+              age: DateTime.now().difference(DateTime.parse(p['createdAt'])).inHours)
+            ..id = p['id']
+            ..userFlair = p['userFlair']
+            ..sticker = p['sticker']
+            ..image = p['image']
+            ..vote = mine[p['id']] ?? 0
+            ..edited = p['editedAt'] != null
+            ..saved = saved.contains(p['id'])
+            ..awarded = awarded.contains(p['id'])
+            ..awards = p['_count']['awards']
+            ..link = p['link']
+            ..flair = p['flair']
+            ..avatar = List<int>.from(p['author']['avatar'])
+            ..photo = p['author']['photo']
+            ..nameFx = _fx(p['author']['nameFx'])
+            ..frame = p['author']['frame']
+            ..video = p['video']
+            ..ai = p['ai'] == true
+            ..images = List<String>.from(p['images'])
+            ..poll = List<String>.from(p['poll'])
+            ..counts = List<int>.from(p['counts'])
+            ..choice = choices[p['id']];
+
+/// Adds one author's posts to the store so votes and saves work on them.
+Future<void> loadAuthor(Store s, String name) async {
+  if (!online) return;
+  final me = s.user == null ? null : await api('me');
+  final mine = Map<String, int>.from(me?['votes'] ?? {});
+  final saved = List<String>.from(me?['saved'] ?? []);
+  final awarded = List<String>.from(me?['awarded'] ?? []);
+  final choices = Map<String, int>.from(me?['choices'] ?? {});
+  final rows = await api('posts?author=${Uri.encodeQueryComponent(name)}') as List;
+  final have = {for (final p in s.posts) p.id};
+  s.change(() => s.posts.addAll([
+        for (final p in rows)
+          if (!have.contains(p['id'])) parsePost(p, mine, saved, awarded, choices)
+      ]));
+}
+
+/// Adds posts to the store, with this person's votes and saves, skipping known ones.
+Future<void> _addPosts(Store s, List rows) async {
+  final me = s.user == null ? null : await api('me');
+  final mine = Map<String, int>.from(me?['votes'] ?? {});
+  final saved = List<String>.from(me?['saved'] ?? []);
+  final awarded = List<String>.from(me?['awarded'] ?? []);
+  final choices = Map<String, int>.from(me?['choices'] ?? {});
+  final have = {for (final p in s.posts) p.id};
+  s.change(() => s.posts.addAll([
+        for (final p in rows)
+          if (!have.contains(p['id'])) parsePost(p, mine, saved, awarded, choices)
+      ]));
+}
+
+/// The next, older page of the feed.
+Future<void> loadMore(Store s) async {
+  final before = s.cursor;
+  if (before == null || s.loadingMore) return;
+  s.change(() => s.loadingMore = true);
+  try {
+    final rows = await api('posts?before=${Uri.encodeQueryComponent(before)}') as List;
+    await _addPosts(s, rows);
+    s.cursor = rows.length == 50 ? rows.last['createdAt'] as String : null;
+  } finally {
+    s.change(() => s.loadingMore = false);
+  }
+}
+
+/// Returns the post from the store, fetching it first if needed.
+Future<Post> fetchPost(Store s, String id) async {
+  if (!s.posts.any((p) => p.id == id)) await _addPosts(s, [await api('posts/$id')]);
+  return s.posts.firstWhere((p) => p.id == id);
+}
+
+/// The server ends every other session and returns a new token for this one.
+Future<void> changePassword(String current, String next) async {
+  final r = await api('account/password', {'current': current, 'next': next});
+  await _vault.write(key: 'token', value: r['token']);
+}

@@ -1,0 +1,287 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'api.dart';
+import 'bloop.dart';
+import 'loading.dart';
+import 'models.dart';
+import 'stickers.dart';
+import 'theme.dart';
+
+class Chats extends ConsumerStatefulWidget {
+  const Chats({super.key});
+  @override
+  ConsumerState<Chats> createState() => _ChatsState();
+}
+
+class _ChatsState extends ConsumerState<Chats> {
+  List dms = [];
+  final name = TextEditingController();
+
+  Future<void> load() => sync(context, () async {
+        final r = await api('dms') as List;
+        if (mounted) setState(() => dms = r);
+      });
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  void open(String room, String title, [Map? dm]) => Navigator.of(context, rootNavigator: true)
+      .push(CupertinoPageRoute(builder: (_) => Room(room, title, dm)))
+      .then((_) {
+        if (mounted && ref.read(storeProvider).user != null) load();
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(storeProvider);
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(
+        middle: Text(t(context, 'Chat', 'الدردشة')),
+        trailing: online && s.user != null
+            ? CupertinoButton(padding: EdgeInsets.zero, onPressed: load, child: const Icon(CupertinoIcons.refresh))
+            : null,
+      ),
+      child: SafeArea(child: s.user == null
+          ? Center(child: Text(t(context, 'Sign up to chat.', 'سجّل لتدردش.')))
+          : ListView(children: [
+              for (final p in s.joined)
+                CupertinoListTile(title: Text('p/$p'), trailing: const CupertinoListTileChevron(),
+                    onTap: () => open('pond:$p', 'p/$p')),
+              if (online) Padding(
+                padding: const EdgeInsets.all(12),
+                child: CupertinoTextField(
+                  controller: name,
+                  placeholder: t(context, 'Message a username', 'راسل اسم مستخدم'),
+                  onSubmitted: (v) => sync(context, () async {
+                    final r = await api('dms/${Uri.encodeComponent(v.trim())}', {});
+                    name.clear();
+                    if (mounted) open('dm:${r['id']}', v.trim());
+                  }),
+                ),
+              ),
+              for (final d in dms)
+                CupertinoListTile(
+                  title: Text(d['other']),
+                  subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
+                  onTap: () => open('dm:${d['id']}', d['other'], d),
+                ),
+            ])),
+    );
+  }
+}
+
+class Room extends ConsumerStatefulWidget {
+  const Room(this.room, this.title, this.dm, {super.key});
+  final String room, title;
+  final Map? dm;
+  @override
+  ConsumerState<Room> createState() => _RoomState();
+}
+
+class _RoomState extends ConsumerState<Room> {
+  final input = TextEditingController();
+  var messages = <(String, String, String?)>[]; // newest first
+  WebSocket? socket;
+  String? typist;
+  Timer? hide, retry;
+  var lastSignal = DateTime(0);
+  var sending = false;
+
+  /// At most one signal every two seconds.
+  void typed(String v) {
+    if (v.isEmpty || DateTime.now().difference(lastSignal).inSeconds < 2) return;
+    lastSignal = DateTime.now();
+    socket?.add('typing|${widget.room}');
+  }
+
+  void heard(dynamic data) {
+    if (!mounted) return;
+    final parts = '$data'.split('|');
+    if (parts.length == 3 && parts[0] == 'typing' && parts[1] == widget.room) {
+      if (ref.read(storeProvider).blocked.contains(parts[2])) return;
+      setState(() => typist = parts[2]);
+      hide?.cancel();
+      hide = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => typist = null);
+      });
+    } else if (data == widget.room) {
+      setState(() => typist = null);
+      load();
+    }
+  }
+
+  /// Tries again in a few seconds, then catches up on missed messages.
+  void reconnect() {
+    socket = null;
+    retry?.cancel();
+    if (mounted) {
+      retry = Timer(const Duration(seconds: 3), () async {
+        await connect();
+        if (mounted && socket != null) load();
+      });
+    }
+  }
+  late var request = widget.dm != null && widget.dm!['incoming'] && !widget.dm!['accepted'];
+
+  Future<void> load() => sync(context, () async {
+        final r = await api('chat/${widget.room}') as List;
+        if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'])]);
+      });
+
+  Future<void> connect() async {
+    if (!online) return;
+    try {
+      final token = await const FlutterSecureStorage().read(key: 'token');
+      final ws = await WebSocket.connect('${apiUrl.replaceFirst('http', 'ws')}/live',
+          headers: {'authorization': 'Bearer $token'});
+      if (!mounted) {
+        ws.close();
+        return;
+      }
+      socket = ws..listen(heard, onError: (_) {}, onDone: reconnect);
+    } catch (e) {
+      debugPrint('$e');
+      reconnect();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      load();
+      connect();
+    });
+  }
+
+  @override
+  void dispose() {
+    hide?.cancel();
+    retry?.cancel();
+    socket?.close();
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> send(String v) async {
+    final text = v.trim();
+    if (text.isEmpty || sending) return;
+    final typedText = v == input.text;
+    if (!online) {
+      if (typedText) input.clear();
+      setState(() => messages.insert(0, (ref.read(storeProvider).user!, text, null)));
+      return;
+    }
+    sending = true;
+    await sync(context, () async {
+      await api('chat/${widget.room}', {'text': text});
+      // Cleared only once sent, so a failure never loses the message.
+      if (mounted && typedText && input.text == v) input.clear();
+      await load();
+    });
+    sending = false;
+  }
+
+  Future<void> report(String id) => showCupertinoModalPopup<void>(
+        context: context,
+        builder: (c) => CupertinoActionSheet(
+          actions: [
+            CupertinoActionSheetAction(
+                isDestructiveAction: true,
+                onPressed: () {
+                  Navigator.pop(c);
+                  sync(context, () => api('messages/$id/report', {}));
+                },
+                child: Text(t(c, 'Report message', 'الإبلاغ عن الرسالة')))
+          ],
+          cancelButton: CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(storeProvider).user;
+    Widget action(String label, String path, bool leave) => CupertinoButton(
+        onPressed: () => sync(context, () async {
+              await api('dms/${widget.dm!['id']}/$path', {});
+              if (!context.mounted) return;
+              leave ? Navigator.pop(context) : setState(() => request = false);
+            }),
+        child: Text(label));
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text(widget.title)),
+      child: SafeArea(child: Column(children: [
+        if (widget.dm != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          if (request) action(t(context, 'Accept', 'قبول'), 'accept', false),
+          action(t(context, 'Block', 'حظر'), 'block', true),
+        ]),
+        Expanded(child: messages.isEmpty
+            ? const Center(child: Bloop(mood: Mood.sleepy))
+            : ListView(reverse: true, padding: const EdgeInsets.all(12), children: [
+                for (final m in messages)
+                  Align(
+                    alignment: m.$1 == me ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+                    child: GestureDetector(
+                      onLongPress: m.$3 == null || m.$1 == me ? null : () => report(m.$3!),
+                      child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: violet.withValues(alpha: .3), borderRadius: BorderRadius.circular(18)),
+                      // A message that is exactly ":name:" of a known sticker is drawn as one.
+                      child: ribbo.any((n) => m.$2 == ':$n:')
+                          ? Column(children: [
+                              if (m.$1 != me) Text(m.$1),
+                              Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
+                            ])
+                          : Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
+                    )),
+                  ),
+              ])),
+        if (typist != null) TypingBubbles(typist!),
+        if (!request) Padding(padding: const EdgeInsets.all(8), child: CupertinoTextField(
+            controller: input, onSubmitted: send, onChanged: typed, maxLength: 2000,
+            prefix: CupertinoButton(
+                onPressed: () async {
+                  final name = await pickSticker(context);
+                  if (name != null && mounted) await send(':$name:');
+                },
+                child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
+            suffix: CupertinoButton(onPressed: () => send(input.text), child: const Icon(CupertinoIcons.paperplane_fill)))),
+      ])),
+    );
+  }
+}
+
+/// Three bubbles rising in turn.
+class TypingBubbles extends StatelessWidget {
+  const TypingBubbles(this.name, {super.key});
+  final String name;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        label: '$name ${t(context, 'is typing', 'يكتب الآن')}',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(children: [
+            Text(name, style: const TextStyle(color: violet, fontSize: 13)),
+            const SizedBox(width: 8),
+            Loop(builder: (v) => Row(children: [
+                  for (var i = 0; i < 3; i++)
+                    Transform.translate(
+                      offset: Offset(0, -4 * max(0, sin((v - i * .18) * 2 * pi))),
+                      child: Container(width: 8, height: 8, margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: const BoxDecoration(color: teal, shape: BoxShape.circle)),
+                    ),
+                ])),
+          ]),
+        ),
+      );
+}

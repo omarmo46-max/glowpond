@@ -1,0 +1,88 @@
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Auth, Db, notify, str } from './core';
+
+@Controller()
+export class PondApi {
+  constructor(private db: Db) {}
+
+  @Get('ponds')
+  async list() {
+    return (await this.db.pond.findMany({ orderBy: { name: 'asc' } })).map((p) => ({ name: p.name, rules: p.rules }));
+  }
+
+  private async staff(userId: string, pondId: string) {
+    const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId, pondId } } });
+    if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException('Moderators only');
+    return m.role;
+  }
+
+  private async user(name: unknown) {
+    const u = await this.db.user.findUnique({ where: { username: str(name, 20).toLowerCase() } });
+    if (!u) throw new NotFoundException('No such user');
+    return u.id;
+  }
+
+  @Post('ponds/:pond/rules') @UseGuards(Auth)
+  async rules(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
+    await this.staff(r.userId, name);
+    await this.db.pond.update({ where: { name }, data: { rules: str(b.rules, 2000, 0) } });
+    return { ok: true };
+  }
+
+  /** Mods may ban members; only the owner may ban or appoint mods. */
+  @Post('ponds/:pond/members') @UseGuards(Auth)
+  async manage(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
+    const role = await this.staff(r.userId, pondId);
+    const userId = await this.user(b.username);
+    const key = { userId_pondId: { userId, pondId } };
+    const target = await this.db.membership.findUnique({ where: key });
+    if (target?.role === 'OWNER' || (target?.role === 'MODERATOR' && role !== 'OWNER')) throw new ForbiddenException();
+    let data: { banned?: boolean; role?: 'MODERATOR' | 'MEMBER' };
+    if (b.action === 'ban') data = { banned: true, role: 'MEMBER' };
+    else if (b.action === 'unban') data = { banned: false };
+    else if (b.action === 'mod' && role === 'OWNER' && target && !target.banned) data = { role: 'MODERATOR' };
+    else throw new ForbiddenException();
+    await this.db.membership.upsert({ where: key, create: { userId, pondId, ...data }, update: data });
+    return { ok: true };
+  }
+
+  @Post('posts/:id/save') @UseGuards(Auth)
+  async save(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    const key = { userId: r.userId, postId };
+    if (b.saved === true) {
+      const p = await this.db.post.findUnique({ where: { id: postId } });
+      if (!p || p.removed || p.createdAt > new Date()) throw new NotFoundException();
+      await this.db.save.upsert({ where: { userId_postId: key }, create: key, update: {} });
+    } else await this.db.save.deleteMany({ where: key });
+    return { ok: true };
+  }
+
+  @Post('posts/:id/hide') @UseGuards(Auth)
+  async hide(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    const key = { userId: r.userId, postId };
+    if (b.hidden === false) await this.db.hidden.deleteMany({ where: key });
+    else {
+      if (!(await this.db.post.findUnique({ where: { id: postId } }))) throw new NotFoundException();
+      await this.db.hidden.upsert({ where: { userId_postId: key }, create: key, update: {} });
+    }
+    return { ok: true };
+  }
+
+  @Get('me/hidden') @UseGuards(Auth)
+  async hidden(@Req() r: any) {
+    const rows = await this.db.hidden.findMany({ where: { userId: r.userId }, include: { post: { include: { author: { select: { username: true } } } } } });
+    // A removed post keeps its row but never shows its text again.
+    return rows.map(({ post: p }) => ({ id: p.id, pond: p.pondId, author: p.author.username, text: p.removed ? '' : p.text }));
+  }
+
+  @Post('posts/:id/award') @UseGuards(Auth)
+  async award(@Req() r: any, @Param('id') postId: string) {
+    const p = await this.db.post.findUnique({ where: { id: postId } });
+    if (!p || p.removed || p.createdAt > new Date()) throw new NotFoundException();
+    if (p.authorId === r.userId) throw new ForbiddenException('You cannot award yourself');
+    const key = { userId: r.userId, postId };
+    if (!(await this.db.award.findUnique({ where: { userId_postId: key } }))) await notify(this.db, p.authorId, r.userId, 'award');
+    await this.db.award.upsert({ where: { userId_postId: key }, create: key, update: {} });
+    return { ok: true };
+  }
+}

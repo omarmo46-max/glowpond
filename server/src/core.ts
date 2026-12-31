@@ -1,0 +1,153 @@
+import { BadRequestException, CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+import * as jwt from 'jsonwebtoken';
+
+@Injectable()
+export class Db extends PrismaClient {}
+
+export const secret = () => {
+  const s = process.env.JWT_SECRET;
+  if (!s || s.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+  return s;
+};
+
+/** A token is valid only while its user exists and has not ended their sessions since. */
+export async function userOf(db: Db, token: string): Promise<string> {
+  const p = jwt.verify(token, secret()) as jwt.JwtPayload;
+  const u = p.sub ? await db.user.findUnique({ where: { id: p.sub } }) : null;
+  if (!u || (p.v ?? 0) !== u.tokenVersion) throw new Error('Session ended');
+  return u.id;
+}
+
+export const session = (id: string, v = 0) => ({ token: jwt.sign({ sub: id, v }, secret(), { expiresIn: '7d' }) });
+
+@Injectable()
+export class Auth implements CanActivate {
+  constructor(private db: Db) {}
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest();
+    try {
+      const token = String(req.headers.authorization).replace('Bearer ', '');
+      req.userId = await userOf(this.db, token);
+    } catch {
+      throw new UnauthorizedException();
+    }
+    return true;
+  }
+}
+
+export const str = (v: unknown, max: number, min = 1): string => {
+  if (typeof v !== 'string' || v.trim().length < min || v.length > max)
+    throw new BadRequestException(`Expected ${min}-${max} characters`);
+  return v;
+};
+
+const STICKERS = ['laugh','cry','tea','shock','hype','sleep','cool','dance','facepalm','love','gg','boss','cowboy','gamer','king','chef','boxer','beach','flex','rage','nope','run','party','cat_happy','cat_love','cat_sleep','cat_cry','cat_cool','cat_shock','ghost_joy','ghost_wow','ghost_sleep','food_pizza','food_taco','food_donut','game_pad','game_wow','game_dice'];
+export const sticker = (v: unknown) => (typeof v === 'string' && STICKERS.includes(v) ? v : null);
+
+const FX = ['rainbow','neon','shine','sparkle','wave','fire','ice','glitch','shake','typewriter','gradient','spoiler'];
+
+/** Effects are data only: a known name plus a non-overlapping range. */
+export function effects(v: unknown, length: number, max = 5) {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > max) throw new BadRequestException(`At most ${max} effects`);
+  let at = 0;
+  return [...v].sort((a, b) => a?.start - b?.start).map((e) => {
+    const { start, end, fx } = e ?? {};
+    if (!FX.includes(fx) || !Number.isInteger(start) || !Number.isInteger(end) || start < at || end <= start || end > length)
+      throw new BadRequestException('Bad effect');
+    at = end;
+    return { start, end, fx };
+  });
+}
+
+/** Empty, or 2 to 6 short options. */
+export function poll(v: unknown): string[] {
+  if (v === undefined || (Array.isArray(v) && !v.length)) return [];
+  if (!Array.isArray(v) || v.length < 2 || v.length > 6) throw new BadRequestException('A poll needs 2-6 options');
+  return v.map((o) => str(o, 80).trim());
+}
+
+/** Only https links without embedded credentials. */
+export function link(v: unknown): string | null {
+  if (!v) return null;
+  try {
+    const u = new URL(str(v, 500));
+    if (u.protocol === 'https:' && !u.username && !u.password) return u.href;
+  } catch {}
+  throw new BadRequestException('Links must be https');
+}
+
+export const flair = (v: unknown) =>
+  typeof v === 'string' && ['Question', 'Discussion', 'News', 'Meme', 'AMA'].includes(v) ? v : null;
+
+/** Publish time: now, or up to 30 days ahead. */
+export function publishAt(hours: unknown): Date {
+  const h = hours ?? 0;
+  if (typeof h !== 'number' || !Number.isInteger(h) || h < 0 || h > 720) throw new BadRequestException('Bad schedule');
+  return new Date(Date.now() + h * 3600000);
+}
+
+export const AVATAR_LIMITS = [6, 8, 8, 6, 6, 5, 8, 8, 7, 6, 8];
+
+export function avatar(v: unknown): number[] {
+  if (!Array.isArray(v) || v.length !== AVATAR_LIMITS.length || !v.every((n, i) => Number.isInteger(n) && n >= 0 && n < AVATAR_LIMITS[i]))
+    throw new BadRequestException('Bad avatar');
+  return v;
+}
+
+/** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention') {
+  if (userId === actorId) return;
+  const [to, from] = await Promise.all([
+    db.user.findUnique({ where: { id: userId } }),
+    db.user.findUnique({ where: { id: actorId } }),
+  ]);
+  // Nobody hears from a person they blocked.
+  if (to && from && (await db.block.count({ where: { blockerId: userId, blocked: from.username } }))) return;
+  if (to && from && !to.muted.includes(kind)) await db.notice.create({ data: { userId, kind, actor: from.username } });
+}
+
+/** Lowercase words only, without Arabic vowel marks or tatweel. */
+const plain = (s: string) => ` ${s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')} `;
+
+/** A pond's AutoMod list: at most 100 short words or phrases. */
+export function words(v: unknown): string[] {
+  if (!Array.isArray(v) || v.length > 100) throw new BadRequestException('At most 100 words');
+  return [...new Set(v.map((w) => plain(str(w, 40, 0)).trim()).filter(Boolean))];
+}
+
+export function automod(blocked: string[], ...texts: string[]) {
+  if (texts.some((t) => blocked.some((w) => plain(t).includes(` ${w} `))))
+    throw new BadRequestException('AutoMod: this pond does not allow one of those words');
+}
+
+/** Glow needed for each name effect, and for avatar frames 0 to 4. */
+export const NAME_FX: Record<string, number> = { neon: 0, gradient: 0, shine: 10, sparkle: 50, rainbow: 50, fire: 200, ice: 200, glitch: 1000 };
+export const FRAME_GLOW = [0, 10, 50, 200, 1000];
+
+export function style(nameFx: unknown, frame: unknown, glow: number) {
+  const fx = nameFx == null ? null : String(nameFx);
+  if (fx !== null && !(Object.hasOwn(NAME_FX, fx) && glow >= NAME_FX[fx])) throw new BadRequestException('Effect is locked');
+  if (typeof frame !== 'number' || !Number.isInteger(frame) || !(frame >= 0 && glow >= FRAME_GLOW[frame])) throw new BadRequestException('Frame is locked');
+  return { nameFx: fx, frame };
+}
+
+export async function glowOf(db: Db, userId: string) {
+  const [posts, comments] = await Promise.all([
+    db.vote.aggregate({ _sum: { value: true }, where: { post: { authorId: userId, removed: null } } }),
+    db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: userId, post: { removed: null } } } }),
+  ]);
+  return (posts._sum.value ?? 0) + (comments._sum.value ?? 0);
+}
+
+/** Up to 5 different @usernames; an email address is not a mention. */
+export const mentions = (text: string) =>
+  [...new Set([...text.matchAll(/(?<![\p{L}\p{N}_@.])@([a-z0-9_]{3,20})(?![a-z0-9_])/giu)].map((m) => m[1].toLowerCase()))].slice(0, 5);
+
+export async function notifyMentions(db: Db, text: string, actorId: string, skip?: string) {
+  const names = mentions(text);
+  if (!names.length) return;
+  const users = await db.user.findMany({ where: { username: { in: names }, deleteAt: null, pausedAt: null } });
+  for (const u of users) if (u.id !== skip) await notify(db, u.id, actorId, 'mention');
+}

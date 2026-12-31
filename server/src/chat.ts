@@ -1,0 +1,147 @@
+import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { WebSocket, WebSocketServer } from 'ws';
+import { Auth, Db, str, userOf } from './core';
+
+export const typingRoom = (data: string) => /^typing\|((?:pond|dm):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
+
+/** Pushes "this room changed" to the sockets of allowed users only. */
+@Injectable()
+export class Live {
+  private users = new Map<string, Set<WebSocket>>();
+  constructor(private db: Db) {}
+
+  /** Tells the other side someone is typing, only where they could send. */
+  private async typing(userId: string, room: string) {
+    const [kind, id = ''] = room.split(':');
+    const me = await this.db.user.findUnique({ where: { id: userId } });
+    if (!me) return;
+    let ids: string[] = [];
+    if (kind === 'pond') {
+      ids = (await this.db.membership.findMany({ where: { pondId: id, banned: false } })).map((m) => m.userId);
+    } else if (kind === 'dm') {
+      const t = await this.db.dmThread.findUnique({ where: { id }, include: { from: true, to: true } });
+      if (!t || !t.accepted || t.blocked) return;
+      const blocks = await this.db.block.count({ where: { OR: [
+        { blockerId: t.fromId, blocked: t.to.username }, { blockerId: t.toId, blocked: t.from.username }] } });
+      if (!blocks) ids = [t.fromId, t.toId];
+    }
+    if (!ids.includes(userId)) return;
+    this.push(ids.filter((x) => x !== userId), `typing|${room}|${me.username}`);
+  }
+  attach(server: any) {
+    new WebSocketServer({ server, path: '/live', maxPayload: 1024 }).on('connection', async (ws, req) => {
+      ws.on('error', () => ws.close());
+      try {
+        const token = String(req.headers.authorization).replace('Bearer ', '');
+        const id = await userOf(this.db, token);
+        const set = this.users.get(id) ?? new Set<WebSocket>();
+        this.users.set(id, set.add(ws));
+        ws.on('close', () => set.delete(ws));
+        let last = 0;
+        ws.on('message', (data) => {
+          const room = typingRoom(String(data));
+          if (!room || Date.now() - last < 1500) return;
+          last = Date.now();
+          this.typing(id, room).catch(console.error);
+        });
+      } catch {
+        ws.close();
+      }
+    });
+  }
+  push(ids: string[], room: string) {
+    for (const id of ids) this.users.get(id)?.forEach((ws) => ws.send(room));
+  }
+}
+
+@Controller()
+@UseGuards(Auth)
+export class ChatApi {
+  constructor(private db: Db, private live: Live) {}
+
+  /** Returns who may see the room, or throws. */
+  private async access(userId: string, room: string) {
+    const [kind, id] = room.split(':');
+    if (kind === 'pond') {
+      const members = await this.db.membership.findMany({ where: { pondId: id ?? '', banned: false } });
+      if (!members.some((m) => m.userId === userId)) throw new ForbiddenException('Join the pond first');
+      return { ids: members.map((m) => m.userId), thread: null };
+    }
+    const thread = await this.db.dmThread.findUnique({ where: { id: id ?? '' } });
+    if (kind !== 'dm' || !thread || thread.blocked || ![thread.fromId, thread.toId].includes(userId))
+      throw new ForbiddenException();
+    return { ids: [thread.fromId, thread.toId], thread };
+  }
+
+  @Get('chat/:room')
+  async history(@Req() r: any, @Param('room') room: string) {
+    await this.access(r.userId, room);
+    const rows = await this.db.message.findMany({
+      where: { room }, orderBy: { createdAt: 'desc' }, take: 100,
+      include: { author: { select: { username: true } } },
+    });
+    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text }));
+  }
+
+  @Post('chat/:room')
+  async send(@Req() r: any, @Param('room') room: string, @Body() b: any) {
+    const { ids, thread } = await this.access(r.userId, room);
+    if (thread && !thread.accepted) {
+      if (thread.fromId !== r.userId) throw new ForbiddenException('Accept the request first');
+      if (await this.db.message.count({ where: { room } })) throw new ForbiddenException('Waiting for them to accept');
+    }
+    if (thread) {
+      const people = await this.db.user.findMany({ where: { id: { in: ids } } });
+      const blocks = await this.db.block.count({ where: { OR: people.map((p) => ({ blockerId: { in: ids }, blocked: p.username })) } });
+      if (blocks) throw new ForbiddenException('Messages are blocked');
+    }
+    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000) } });
+    this.live.push(ids, room);
+    return { ok: true };
+  }
+
+  @Post('messages/:id/report')
+  async report(@Req() r: any, @Param('id') id: string) {
+    const m = await this.db.message.findUnique({ where: { id } });
+    if (!m) throw new NotFoundException();
+    await this.access(r.userId, m.room);
+    const key = { messageId: id, reporterId: r.userId };
+    await this.db.messageReport.upsert({ where: { messageId_reporterId: key }, create: { ...key, reason: 'abuse' }, update: {} });
+    return { ok: true };
+  }
+
+  @Get('dms')
+  async list(@Req() r: any) {
+    const rows = await this.db.dmThread.findMany({
+      where: { blocked: false, OR: [{ fromId: r.userId }, { toId: r.userId }] },
+      include: { from: { select: { username: true } }, to: { select: { username: true } } },
+    });
+    return rows.map((t) => ({ id: t.id, accepted: t.accepted, incoming: t.toId === r.userId,
+      other: t.toId === r.userId ? t.from.username : t.to.username }));
+  }
+
+  @Post('dms/:username')
+  async open(@Req() r: any, @Param('username') username: string) {
+    const other = await this.db.user.findUnique({ where: { username: username.toLowerCase() } });
+    if (!other || other.id === r.userId) throw new NotFoundException('No such user');
+    const old = await this.db.dmThread.findFirst({ where: { OR: [
+      { fromId: r.userId, toId: other.id }, { fromId: other.id, toId: r.userId }] } });
+    if (old) return { id: old.id };
+    const adult = new Date();
+    adult.setFullYear(adult.getFullYear() - 18);
+    const me = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (other.birthDate > adult || me.birthDate > adult) throw new ForbiddenException('Direct messages are not available');
+    const t = await this.db.dmThread.create({ data: { fromId: r.userId, toId: other.id } });
+    return { id: t.id };
+  }
+
+  @Post('dms/:id/:action')
+  async answer(@Req() r: any, @Param('id') id: string, @Param('action') action: string) {
+    const t = await this.db.dmThread.findUnique({ where: { id } });
+    if (!t || ![t.fromId, t.toId].includes(r.userId)) throw new NotFoundException();
+    if (action === 'block') await this.db.dmThread.update({ where: { id }, data: { blocked: true } });
+    else if (action === 'accept' && t.toId === r.userId) await this.db.dmThread.update({ where: { id }, data: { accepted: true } });
+    else throw new ForbiddenException();
+    return { ok: true };
+  }
+}
