@@ -1,0 +1,131 @@
+import 'package:flutter/cupertino.dart';
+import 'api.dart';
+import 'profile.dart';
+import 'theme.dart';
+
+/// "2d 5h left", or empty once the moment has passed.
+String timeLeft(DateTime at, DateTime now) {
+  final d = at.difference(now);
+  if (d.isNegative) return '';
+  return d.inDays > 0 ? '${d.inDays}d ${d.inHours % 24}h' : '${d.inHours}h ${d.inMinutes % 60}m';
+}
+
+Future<String?> _ask(BuildContext context, String title, [String initial = '']) {
+  final field = TextEditingController(text: initial);
+  return showCupertinoDialog<String>(
+      context: context,
+      builder: (d) => CupertinoAlertDialog(
+            title: Text(title),
+            content: CupertinoTextField(controller: field, minLines: 1, maxLines: 6, maxLength: 2000),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(d), child: Text(t(d, 'Cancel', 'إلغاء'))),
+              CupertinoDialogAction(onPressed: () => Navigator.pop(d, field.text.trim()), child: Text(t(d, 'Save', 'حفظ'))),
+            ],
+          ));
+}
+
+/// FAQ, next event, top members, and the moderators' own settings.
+class PondHub extends StatefulWidget {
+  const PondHub(this.pond, {super.key});
+  final String pond;
+  @override
+  State<PondHub> createState() => _HubState();
+}
+
+class _HubState extends State<PondHub> {
+  Map? info;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  Future<void> load() => sync(context, () async {
+        final r = await api('ponds/${widget.pond}/hub') as Map;
+        if (mounted) setState(() => info = r);
+      });
+
+  Future<void> save(Map body) => sync(context, () async {
+        await api('ponds/${widget.pond}/hub', body);
+        await load();
+      });
+
+  Future<void> edit(String key, String title, [String initial = '']) async {
+    final value = await _ask(context, title, initial);
+    if (value == null || !mounted) return;
+    await save({key: key == 'minGlow' ? int.tryParse(value) ?? 0 : value});
+  }
+
+  Future<void> addEvent() async {
+    final title = await _ask(context, t(context, 'Event name, empty to remove', 'اسم الحدث، فارغ للإزالة'));
+    if (title == null || !mounted) return;
+    if (title.isEmpty) return save({'eventTitle': ''});
+    final days = await _ask(context, t(context, 'Starts in how many days?', 'يبدأ بعد كم يوم؟'), '1');
+    final n = int.tryParse(days ?? '');
+    if (n == null || n < 1 || n > 365 || !mounted) return;
+    await save({'eventTitle': title, 'eventAt': DateTime.now().add(Duration(days: n)).toUtc().toIso8601String()});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = info;
+    Widget section(String title, List<Widget> rows) => CupertinoListSection.insetGrouped(header: Text(title), children: rows);
+    Widget text(String value) => Padding(padding: const EdgeInsets.all(16), child: Text(value));
+    Widget button(String label, VoidCallback f) => CupertinoButton(onPressed: f, child: Text(label));
+    final at = DateTime.tryParse('${i?['eventAt']}');
+    final left = at == null ? '' : timeLeft(at, DateTime.now());
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text('p/${widget.pond}')),
+      child: SafeArea(child: i == null
+          ? const Center(child: CupertinoActivityIndicator())
+          : ListView(children: [
+              if (left.isNotEmpty)
+                section(t(context, 'Next event', 'الحدث القادم'), [text('${i['eventTitle']}\n⏳ $left')]),
+              section(t(context, 'FAQ', 'أسئلة شائعة'), [
+                text('${i['faq']}'.isEmpty ? t(context, 'No answers yet.', 'لا توجد إجابات بعد.') : i['faq']),
+              ]),
+              section(t(context, 'Top members', 'صدارة الأعضاء'), [
+                if ((i['top'] as List).isEmpty) text(t(context, 'No votes yet.', 'لا توجد أصوات بعد.')),
+                for (final (n, m) in (i['top'] as List).indexed)
+                  CupertinoListTile(
+                      leading: Text('${n + 1}'),
+                      title: Text(m['username']),
+                      additionalInfo: Text('Glow ${m['glow']}'),
+                      onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => UserPage(m['username'])))),
+              ]),
+              if (i['staff'] == true)
+                section(t(context, 'Moderators only', 'للمشرفين فقط'), [
+                  text('${i['modNotes']}'.isEmpty ? t(context, 'No notes.', 'لا توجد ملاحظات.') : i['modNotes']),
+                  button(t(context, 'Edit notes', 'تعديل الملاحظات'), () => edit('modNotes', t(context, 'Notes', 'ملاحظات'), i['modNotes'])),
+                  button(t(context, 'Edit FAQ', 'تعديل الأسئلة الشائعة'), () => edit('faq', 'FAQ', i['faq'])),
+                  button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
+                      () => edit('minGlow', t(context, 'Minimum Glow', 'أقل Glow'), '${i['minGlow']}')),
+                  button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
+                ]),
+            ])),
+    );
+  }
+}
+
+/// Stops new inbox notices for a while.
+Future<void> pauseNotices(BuildContext context) async {
+  final hours = await showCupertinoModalPopup<int>(
+      context: context,
+      builder: (c) => CupertinoActionSheet(
+            title: Text(t(c, 'Pause notifications', 'إيقاف الإشعارات مؤقتاً')),
+            message: Text(t(c, 'Nothing new is added to your inbox during the pause.', 'لن يضاف جديد إلى الوارد أثناء الإيقاف.')),
+            actions: [
+              for (final e in {
+                1: t(c, '1 hour', 'ساعة'),
+                8: t(c, '8 hours', '8 ساعات'),
+                24: t(c, '1 day', 'يوم'),
+                0: t(c, 'Resume now', 'تشغيل الآن'),
+              }.entries)
+                CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, e.key), child: Text(e.value)),
+            ],
+            cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+          ));
+  if (hours == null || !context.mounted) return;
+  await sync(context, () => api('me/pause-notices', {'hours': hours}));
+}

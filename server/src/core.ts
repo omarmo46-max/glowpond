@@ -105,7 +105,7 @@ export async function notify(db: Db, userId: string, actorId: string, kind: 'rep
   ]);
   // Nobody hears from a person they blocked.
   if (to && from && (await db.block.count({ where: { blockerId: userId, blocked: from.username } }))) return;
-  if (to && from && !to.muted.includes(kind)) await db.notice.create({ data: { userId, kind, actor: from.username } });
+  if (to && from && !to.muted.includes(kind) && !(to.quietUntil && to.quietUntil > new Date())) await db.notice.create({ data: { userId, kind, actor: from.username } });
 }
 
 /** Lowercase words only, without Arabic vowel marks or tatweel. */

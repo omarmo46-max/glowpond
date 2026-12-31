@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'pond_hub.dart';
 import 'api.dart';
 import 'theme.dart';
 
@@ -37,6 +38,8 @@ class _InboxState extends State<Inbox> {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Inbox', 'الوارد'))),
       child: SafeArea(child: ListView(children: [
+        CupertinoButton(
+            onPressed: () => pauseNotices(context), child: Text(t(context, 'Pause notifications', 'إيقاف الإشعارات مؤقتاً'))),
         for (final k in kinds.entries)
           CupertinoListTile(
               title: Text(k.value),

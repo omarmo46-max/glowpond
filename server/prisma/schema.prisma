@@ -24,6 +24,7 @@ model User {
   recovery    String[]  @default([])
   tokenVersion Int     @default(0)
   hideFollows Boolean @default(false)
+  quietUntil  DateTime?
   resetCode    ResetCode?
   verified     Boolean @default(false)
   verifyCode   VerifyCode?
@@ -53,6 +54,11 @@ model Pond {
   name    String       @id
   rules   String       @default("")
   closed  Boolean      @default(false)
+  faq        String    @default("")
+  modNotes   String    @default("")
+  minGlow    Int       @default(0)
+  eventTitle String    @default("")
+  eventAt    DateTime?
   blockedWords String[] @default([])
   members Membership[]
   posts   Post[]

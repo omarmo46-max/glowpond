@@ -1,5 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, notify, str } from './core';
+import { Auth, Db, glowOf, notify, str } from './core';
 
 @Controller()
 export class PondApi {
@@ -50,6 +50,44 @@ export class PondApi {
   async close(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     if ((await this.staff(r.userId, name)) !== 'OWNER') throw new ForbiddenException('Owner only');
     await this.db.pond.update({ where: { name }, data: { closed: b.closed === true } });
+    return { ok: true };
+  }
+
+  /** Moderator notes are only sent to moderators. */
+  @Get('ponds/:pond/hub') @UseGuards(Auth)
+  async hub(@Req() r: any, @Param('pond') name: string) {
+    const pond = await this.db.pond.findUnique({ where: { name } });
+    if (!pond) throw new NotFoundException('No such pond');
+    const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: name } } });
+    const staff = !!me && !me.banned && me.role !== 'MEMBER';
+    // Top members by votes on their posts in this pond.
+    const posts = await this.db.post.findMany({ where: { pondId: name, removed: null }, orderBy: { createdAt: 'desc' }, take: 500, select: { author: { select: { username: true } }, votes: { select: { value: true } } } });
+    const glow = new Map<string, number>();
+    for (const p of posts) glow.set(p.author.username, (glow.get(p.author.username) ?? 0) + p.votes.reduce((s, v) => s + v.value, 0));
+    const top = [...glow].filter(([, g]) => g > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([username, g]) => ({ username, glow: g }));
+    return { faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
+  }
+
+  @Post('ponds/:pond/hub') @UseGuards(Auth)
+  async saveHub(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
+    await this.staff(r.userId, name);
+    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null } = {};
+    if (b.faq !== undefined) data.faq = str(b.faq, 2000, 0);
+    if (b.modNotes !== undefined) data.modNotes = str(b.modNotes, 2000, 0);
+    if (Number.isInteger(b.minGlow) && b.minGlow >= 0 && b.minGlow <= 100000) data.minGlow = b.minGlow;
+    if (b.eventTitle !== undefined) {
+      data.eventTitle = str(b.eventTitle, 100, 0);
+      const at = new Date(b.eventAt ?? '');
+      data.eventAt = data.eventTitle && !isNaN(at.getTime()) ? at : null;
+    }
+    await this.db.pond.update({ where: { name }, data });
+    return { ok: true };
+  }
+
+  @Post('me/pause-notices') @UseGuards(Auth)
+  async pause(@Req() r: any, @Body() b: any) {
+    if (![0, 1, 8, 24].includes(b.hours)) throw new ForbiddenException();
+    await this.db.user.update({ where: { id: r.userId }, data: { quietUntil: b.hours ? new Date(Date.now() + b.hours * 3600000) : null } });
     return { ok: true };
   }
 

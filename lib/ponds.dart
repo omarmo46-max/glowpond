@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'pond_pages.dart';
+import 'pond_hub.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'feed.dart';
@@ -80,6 +81,10 @@ class PondPage extends ConsumerWidget {
           CupertinoButton(
               onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondSearch(name))),
               child: Text(t(context, 'Search this pond', 'ابحث في البركة'))),
+          if (online && s.user != null)
+            CupertinoButton(
+                onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondHub(name))),
+                child: Text(t(context, 'Pond hub', 'مركز البركة'))),
           if (online && s.user != null && s.joined.contains(name))
             CupertinoButton(
                 onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondMembers(name, s.user!))),

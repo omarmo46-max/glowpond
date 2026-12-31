@@ -248,6 +248,8 @@ export class ContentApi {
   @Post('ponds/:pond/posts') @UseGuards(Auth)
   async create(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
     if ((await this.db.pond.findUnique({ where: { name: pondId } }))?.closed) throw new ForbiddenException('This pond is closed to new posts');
+    const need = (await this.db.pond.findUnique({ where: { name: pondId } }))?.minGlow ?? 0;
+    if (need > 0 && (await glowOf(this.db, r.userId)) < need) throw new ForbiddenException(`You need ${need} Glow to post here`);
     if (!(await this.member(r.userId, pondId))) throw new ForbiddenException('Join the pond first');
     await this.confirmed(r.userId);
     const text = str(b.text, 10000);
