@@ -1,3 +1,4 @@
+import 'interests.dart';
 import 'words.dart';
 import 'dart:async';
 import 'welcome.dart';
@@ -62,6 +63,11 @@ class _AppState extends ConsumerState<GlowpondApp> {
   void endParty() {
     party?.cancel();
     if (mounted) setState(() => celebrating = null);
+    // New people pick what they like right after the welcome.
+    final s = ref.read(storeProvider);
+    if (mounted && s.user != null && s.joined.isEmpty && s.ponds.isNotEmpty) {
+      nav.currentState?.push(CupertinoPageRoute<void>(builder: (_) => const Interests()));
+    }
   }
   @override
   void initState() {

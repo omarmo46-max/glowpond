@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models.dart';
+import 'rewards.dart';
+import 'motion.dart';
 import 'packs.dart';
 import 'theme.dart';
 
@@ -54,6 +56,10 @@ class _DrawerState extends ConsumerState<_Drawer> {
 
   void pick(String n) {
     final s = ref.read(storeProvider);
+    if (!unlocked(n, s.days)) {
+      toast(context, t(context, 'Opens after ${rewards[n]} days in a row', 'يفتح بعد ${rewards[n]} أيام متتالية'));
+      return;
+    }
     s.change(() {
       s.recent..remove(n)..insert(0, n);
       if (s.recent.length > 6) s.recent.removeLast();
