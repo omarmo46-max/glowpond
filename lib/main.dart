@@ -230,7 +230,7 @@ class Settings extends ConsumerWidget {
                     builder: (_) => UserPage(ref.read(storeProvider).user!)))),
           for (final e in {
             t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
-            t(context, 'Blocked users', 'المحظورون'): const BlockedUsers(),
+            t(context, 'Blocked and muted', 'المحظورون والمكتومون'): const BlockedUsers(),
             t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
             t(context, 'Community rules', 'قواعد المجتمع'): const InfoPage.rules(),
             t(context, 'Privacy', 'الخصوصية'): const InfoPage.privacy(),

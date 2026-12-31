@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
@@ -50,6 +51,7 @@ class _FeedState extends ConsumerState<Feed> {
           });
     return CupertinoPageScaffold(
       child: CustomScrollView(
+          key: const PageStorageKey('home-feed'),
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
         CupertinoSliverNavigationBar(
@@ -316,6 +318,27 @@ class _PostPageState extends ConsumerState<PostPage> {
   }
   Comment? replyTo;
   final folded = <Comment>{};
+  final scroll = ScrollController();
+  final topKeys = <Comment, GlobalKey>{};
+
+  /// Scrolls to the next top-level comment below the current position.
+  void nextComment() {
+    final offsets = <double>[];
+    for (final key in topKeys.values) {
+      final box = key.currentContext?.findRenderObject();
+      if (box == null || !box.attached) continue;
+      offsets.add(RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset);
+    }
+    offsets.sort();
+    final max = scroll.position.maxScrollExtent;
+    for (final o in offsets) {
+      final target = o.clamp(0.0, max);
+      if (target > scroll.offset + 4) {
+        scroll.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+        return;
+      }
+    }
+  }
   var order = 0; // 0 top, 1 new, 2 old, 3 most discussed
   var spans = <Span>[];
   var old = '';
@@ -428,6 +451,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   @override
   void dispose() {
     input.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
@@ -504,16 +528,57 @@ class _PostPageState extends ConsumerState<PostPage> {
     }
   }
 
-  List<Comment> sorted(List<Comment> list) => [...list]..sort((a, b) => switch (order) {
+  final seed = Random().nextInt(1 << 30);
+  bool get contest => widget.post.commentMode == 'contest';
+  bool answered(Comment c) => c.replies.any((r) => r.author == widget.post.author && !r.deleted);
+
+  Future<void> pickMode() async {
+    final pick = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (m) => CupertinoActionSheet(
+              title: Text(t(m, 'Comment mode', 'وضع التعليقات')),
+              message: Text(t(m, 'Contest: random order and hidden scores. Q&A: questions you answered come first.',
+                  'المسابقة: ترتيب عشوائي ونقاط مخفية. سؤال وجواب: الأسئلة المُجابة أولاً.')),
+              actions: [
+                for (final e in {
+                  'normal': t(m, 'Normal', 'عادي'),
+                  'qa': t(m, 'Q&A', 'سؤال وجواب'),
+                  'contest': t(m, 'Contest', 'مسابقة'),
+                }.entries)
+                  CupertinoActionSheetAction(onPressed: () => Navigator.pop(m, e.key), child: Text(e.value)),
+              ],
+              cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(m), child: Text(t(m, 'Cancel', 'إلغاء'))),
+            ));
+    if (pick == null || !mounted) return;
+    final s = ref.read(storeProvider);
+    final mode = pick == 'normal' ? null : pick;
+    if (online && widget.post.id != null) {
+      await sync(context, () async {
+        await api('posts/${widget.post.id}/mode', {'mode': mode});
+        s.change(() => widget.post.commentMode = mode);
+        await loadComments(s, widget.post);
+      });
+    } else {
+      s.change(() => widget.post.commentMode = mode);
+    }
+    if (mounted) setState(() {});
+  }
+
+  List<Comment> sorted(List<Comment> list) => [...list]..sort((a, b) {
+        if (contest) return Object.hash(seed, a.id ?? a.text).compareTo(Object.hash(seed, b.id ?? b.text));
+        if (widget.post.commentMode == 'qa' && answered(a) != answered(b)) return answered(a) ? -1 : 1;
+        return switch (order) {
         0 => b.total != a.total ? b.total - a.total : a.at.compareTo(b.at),
         1 => b.at.compareTo(a.at),
         3 => b.replies.length != a.replies.length ? b.replies.length - a.replies.length : b.total - a.total,
         _ => a.at.compareTo(b.at),
+        };
       });
 
   List<Widget> tree(List<Comment> list, int depth) => [
         for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author) && !ref.read(storeProvider).isMuted(c.text))) ...[
           Padding(
+            key: depth == 0 ? topKeys.putIfAbsent(c, GlobalKey.new) : null,
             padding: EdgeInsetsDirectional.only(start: min(depth, 4) * 18, top: 12),
             child: GestureDetector(
               onTap: () => setState(() => folded.contains(c) ? folded.remove(c) : folded.add(c)),
@@ -527,6 +592,9 @@ class _PostPageState extends ConsumerState<PostPage> {
                         child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo)),
                     const SizedBox(width: 6),
                     NameTag(c.author, own ? s.nameFx : c.nameFx),
+                    if (c.isMod && !c.deleted)
+                      Text('  ${t(context, 'MOD', 'مشرف')}',
+                          style: const TextStyle(color: teal, fontSize: 12, fontWeight: FontWeight.w700)),
                     if (c.userFlair != null) Text('  ${c.userFlair}', style: const TextStyle(color: teal, fontSize: 13)),
                   ]);
                 }),
@@ -535,6 +603,9 @@ class _PostPageState extends ConsumerState<PostPage> {
                 if (c.author == widget.post.author && widget.post.flair != 'AMA')
                   Text(t(context, 'Post author', 'صاحب المنشور'),
                       style: const TextStyle(color: yellow, fontSize: 12, fontWeight: FontWeight.w700)),
+                if (widget.post.commentMode == 'qa' && depth == 0 && answered(c))
+                  Text(t(context, '✓ Answered', '✓ تمت الإجابة'),
+                      style: const TextStyle(color: teal, fontSize: 12, fontWeight: FontWeight.w700)),
                 if (!folded.contains(c) && !c.deleted && hasShortLink(c.text)) const LinkWarning(),
                 if (!folded.contains(c))
                   c.deleted ? Text(t(context, '[deleted]', '[محذوف]')) : FxText(c.text, c.fx),
@@ -546,7 +617,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                 if (!folded.contains(c) && !c.deleted)
                   Row(children: [
                     arrow(c, 1, CupertinoIcons.arrow_up_circle, 'Ripple Up', yellow),
-                    Ripple(c.vote, child: Text('${c.total}')),
+                    Ripple(c.vote, child: Text(contest ? '•' : '${c.total}')),
                     arrow(c, -1, CupertinoIcons.arrow_down_circle, 'Ripple Down', violet),
                     CupertinoButton(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -564,10 +635,18 @@ class _PostPageState extends ConsumerState<PostPage> {
   Widget build(BuildContext context) => CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(middle: Text('p/${widget.post.pond}')),
         child: SafeArea(child: Column(children: [
-          Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
+          // A large cache keeps off-screen comments laid out, so "next" can find them.
+          Expanded(child: ListView(controller: scroll, cacheExtent: 100000, padding: const EdgeInsets.all(16), children: [
             PostCard(widget.post, full: true),
             const SizedBox(height: 12),
-            CupertinoSlidingSegmentedControl<int>(
+            if (widget.post.author == ref.read(storeProvider).user)
+              CupertinoButton(onPressed: pickMode, child: Text(t(context, 'Comment mode', 'وضع التعليقات'))),
+            if (contest)
+              Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(t(context, 'Contest mode: random order, scores hidden.', 'وضع المسابقة: ترتيب عشوائي والنقاط مخفية.'),
+                      textAlign: TextAlign.center)),
+            if (!contest) CupertinoSlidingSegmentedControl<int>(
               groupValue: order,
               onValueChanged: (v) => setState(() => order = v!),
               children: {0: Text(t(context, 'Top', 'الأعلى')), 1: Text(t(context, 'New', 'الأحدث')), 2: Text(t(context, 'Old', 'الأقدم')), 3: Text(t(context, 'Talked', 'الأكثر نقاشاً'))},
@@ -595,17 +674,23 @@ class _PostPageState extends ConsumerState<PostPage> {
               ])),
             ...tree(widget.post.comments, 0),
           ])),
+          if (widget.post.comments.length > 1)
+            Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: CupertinoButton(
+                    onPressed: nextComment,
+                    child: Text(t(context, 'Next comment ↓', 'التعليق التالي ↓')))),
           if (replyTo != null)
             CupertinoButton(
                 onPressed: () => setState(() => replyTo = null),
                 child: Text('${t(context, 'Cancel reply to', 'إلغاء الرد على')} ${replyTo!.author}')),
-          if (online && ref.read(storeProvider).user != null) CupertinoButton(
+          if (online && !widget.post.locked && ref.read(storeProvider).user != null) CupertinoButton(
               onPressed: () => sync(context, () async {
                     final name = await uploadVideo();
                     if (name != null && mounted) await send('', null, const [], name);
                   }),
               child: Text(t(context, 'Reply with a video', 'رد بفيديو'))),
-          if (online && ref.read(storeProvider).user != null) CupertinoButton(
+          if (online && !widget.post.locked && ref.read(storeProvider).user != null) CupertinoButton(
               onPressed: () => sync(context, () async {
                     final name = await uploadImage();
                     if (name != null && mounted) await send('', null, const [], null, name);
@@ -617,6 +702,7 @@ class _PostPageState extends ConsumerState<PostPage> {
             padding: const EdgeInsets.all(8),
             child: CupertinoTextField(
               controller: input,
+              enabled: !widget.post.locked,
               onChanged: typed,
               prefix: TextFieldTapRegion(
                   child: CupertinoButton(
@@ -639,7 +725,9 @@ class _PostPageState extends ConsumerState<PostPage> {
                     }
                   },
                   child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
-              placeholder: t(context, 'Add a comment (long-press one for options)', 'أضف تعليقاً (اضغط مطولاً للخيارات)'),
+              placeholder: widget.post.locked
+                  ? t(context, 'Comments are locked', 'التعليقات مقفلة')
+                  : t(context, 'Add a comment (long-press one for options)', 'أضف تعليقاً (اضغط مطولاً للخيارات)'),
               onSubmitted: (_) => submit(),
             ),
           ),

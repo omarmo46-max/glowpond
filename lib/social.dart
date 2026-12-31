@@ -7,6 +7,7 @@ import 'bloop.dart';
 import 'edit.dart';
 import 'feed.dart';
 import 'models.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}) async {
@@ -15,6 +16,9 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (!own) 'spam': t(context, 'Report spam', 'بلاغ: سبام'),
     if (!own) 'abuse': t(context, 'Report abuse', 'بلاغ: إساءة'),
     'copy': t(context, 'Copy text', 'نسخ النص'),
+    'why': t(context, 'Why am I seeing this?', 'لماذا يظهر لي هذا؟'),
+    if (!own) 'less': t(context, 'Not interested in p/${p.pond}', 'غير مهتم بـ p/${p.pond}'),
+    if (own) 'lock': p.locked ? t(context, 'Unlock comments', 'فتح التعليقات') : t(context, 'Lock comments', 'قفل التعليقات'),
     if (s.user != null) 'cross': t(context, 'Crosspost', 'إعادة نشر في Pond آخر'),
     if (own && p.removed == null) 'edit': t(context, 'Edit post', 'تعديل المنشور'),
     'hide': t(context, 'Hide post', 'إخفاء المنشور'),
@@ -35,6 +39,43 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
   if (pick == null) return;
   if (pick == 'copy') {
     await Clipboard.setData(ClipboardData(text: p.text));
+    return;
+  }
+  if (pick == 'why') {
+    if (!context.mounted) return;
+    final reason = own
+        ? t(context, 'It is your own post.', 'هذا منشورك.')
+        : s.following.contains(p.author)
+            ? t(context, 'You follow ${p.author}.', 'أنت تتابع ${p.author}.')
+            : s.joined.contains(p.pond)
+                ? t(context, 'You joined p/${p.pond}.', 'أنت منضم إلى p/${p.pond}.')
+                : t(context, 'It is a public post in p/${p.pond}.', 'منشور عام في p/${p.pond}.');
+    await showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+              title: Text(t(c, 'Why this post', 'سبب ظهور المنشور')),
+              content: Text(reason),
+              actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'OK', 'حسناً')))],
+            ));
+    return;
+  }
+  if (pick == 'less') {
+    s.change(() => s.mutedPonds.add(p.pond));
+    if (context.mounted) {
+      toast(context, t(context, 'p/${p.pond} is muted on Home. Undo in Blocked and muted.', 'كُتمت p/${p.pond} من الرئيسية. يمكنك التراجع من المحظورين والمكتومين.'));
+    }
+    return;
+  }
+  if (pick == 'lock') {
+    final locked = !p.locked;
+    if (online && p.id != null) {
+      await sync(context, () async {
+        await api('posts/${p.id}/lock', {'locked': locked});
+        s.change(() => p.locked = locked);
+      });
+    } else {
+      s.change(() => p.locked = locked);
+    }
     return;
   }
   if (pick == 'cross' || pick == 'edit') {

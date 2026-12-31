@@ -73,6 +73,8 @@ model Post {
   effects   Json      @default("[]")
   removed   String?
   editedAt  DateTime?
+  locked    Boolean   @default(false)
+  commentMode String? // null, 'qa' or 'contest'
   image     String?
   video    String?
   ai        Boolean   @default(false)

@@ -313,14 +313,16 @@ export class ContentApi {
   @Get('posts/:id/comments')
   async comments(@Param('id') postId: string) {
     const post = await this.post(postId);
-    const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } } } });
-    return rows.map(({ votes, author: { memberships, ...author }, ...c }) => ({ ...c, author, userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null, score: votes.reduce((s, v) => s + v.value, 0),
+    const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true, role: true, banned: true } } } }, votes: { select: { value: true } } } });
+    return rows.map(({ votes, author: { memberships, ...author }, ...c }) => ({ ...c, author, userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null,
+      isMod: memberships.some((m) => m.pondId === post.pondId && !m.banned && m.role !== 'MEMBER'), score: post.commentMode === 'contest' ? 0 : votes.reduce((s, v) => s + v.value, 0),
       // A deleted comment keeps its place so the replies under it stay readable.
-      ...(c.deleted ? { text: '', effects: [], sticker: null, video: null, image: null, userFlair: null, author: { username: '[deleted]', avatar: [], photo: null, nameFx: null, frame: 0 } } : {}) }));
+      ...(c.deleted ? { text: '', effects: [], sticker: null, video: null, image: null, userFlair: null, isMod: false, author: { username: '[deleted]', avatar: [], photo: null, nameFx: null, frame: 0 } } : {}) }));
   }
 
   @Post('posts/:id/comments') @UseGuards(Auth)
   async comment(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    if ((await this.post(postId)).locked) throw new ForbiddenException('Comments are locked');
     const p = await this.post(postId);
     await this.member(r.userId, p.pondId);
     await this.confirmed(r.userId);
@@ -370,6 +372,31 @@ export class ContentApi {
     const text = str(b.text, 5000, c.sticker || c.video || c.image ? 0 : 1);
     await this.check(p.pondId, text);
     await this.db.comment.update({ where: { id }, data: { text, effects: effects(b.effects, text.length, 2), editedAt: new Date() } });
+    return { ok: true };
+  }
+
+  /** The author or a moderator picks how the comments are shown. */
+  @Post('posts/:id/mode') @UseGuards(Auth)
+  async commentMode(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.post(id);
+    const mode = b.mode ?? null;
+    if (![null, 'qa', 'contest'].includes(mode)) throw new BadRequestException();
+    if (p.authorId !== r.userId) {
+      const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: p.pondId } } });
+      if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException();
+    }
+    await this.db.post.update({ where: { id }, data: { commentMode: mode } });
+    return { ok: true };
+  }
+
+  @Post('posts/:id/lock') @UseGuards(Auth)
+  async lock(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.post(id);
+    if (p.authorId !== r.userId) {
+      const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: p.pondId } } });
+      if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException();
+    }
+    await this.db.post.update({ where: { id }, data: { locked: b.locked === true } });
     return { ok: true };
   }
 

@@ -166,6 +166,7 @@ Future<void> loadComments(Store s, Post post) async {
     for (final r in rows) r['id']: Comment(r['author']['username'], r['text'], _spans(r['effects']))
       ..id = r['id']
       ..userFlair = r['userFlair']
+      ..isMod = r['isMod'] == true
       ..vote = mine[r['id']] ?? 0
       ..score = r['score'] - (mine[r['id']] ?? 0)
       ..at = DateTime.parse(r['createdAt'])
@@ -291,6 +292,8 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..awards = p['_count']['awards']
             ..link = p['link']
             ..flair = p['flair']
+            ..commentMode = p['commentMode']
+            ..locked = p['locked'] == true
             ..avatar = List<int>.from(p['author']['avatar'])
             ..photo = p['author']['photo']
             ..nameFx = _fx(p['author']['nameFx'])
