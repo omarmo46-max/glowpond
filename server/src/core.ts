@@ -42,7 +42,7 @@ export const str = (v: unknown, max: number, min = 1): string => {
   return v;
 };
 
-const STICKERS = ['laugh','cry','tea','shock','hype','sleep','cool','dance','facepalm','love','gg','boss','cowboy','gamer','king','chef','boxer','beach','flex','rage','nope','run','party','cat_happy','cat_love','cat_sleep','cat_cry','cat_cool','cat_shock','ghost_joy','ghost_wow','ghost_sleep','food_pizza','food_taco','food_donut','game_pad','game_wow','game_dice'];
+const STICKERS = ['laugh','cry','tea','shock','hype','sleep','cool','dance','facepalm','love','gg','boss','cowboy','gamer','king','chef','boxer','beach','flex','rage','nope','run','party','frog_chill','frog_front','frog_hop','frog_side','frog_snack','frog_turn','bloop_frozen','bloop_happy','bloop_lost','bloop_party','bloop_pipe','bloop_sad','bloop_sleepy','bloop_wink','cat_happy','cat_love','cat_sleep','cat_cry','cat_cool','cat_shock','ghost_joy','ghost_wow','ghost_sleep','food_pizza','food_taco','food_donut','game_pad','game_wow','game_dice'];
 export const sticker = (v: unknown) => (typeof v === 'string' && STICKERS.includes(v) ? v : null);
 
 const FX = ['rainbow','neon','shine','sparkle','wave','fire','ice','glitch','shake','typewriter','gradient','spoiler'];

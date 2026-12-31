@@ -8,15 +8,9 @@ const packsUrl = String.fromEnvironment('PACKS_URL',
     defaultValue: 'https://raw.githubusercontent.com/omarmo46-max/glowpond-stickers/main');
 
 /// The only stickers shipped inside the app.
-const bundled = {'laugh', 'cry', 'tea', 'shock', 'hype', 'sleep', 'cool', 'dance', 'facepalm', 'love', 'gg', 'boss', 'cowboy', 'gamer'};
+const bundled = {'frog_chill','frog_front','frog_hop','frog_side','frog_snack','frog_turn','bloop_frozen','bloop_happy','bloop_lost','bloop_party','bloop_pipe','bloop_sad','bloop_sleepy','bloop_wink'};
 
-const packs = <String, List<String>>{
-  'ribbo': ['king', 'chef', 'boxer', 'beach', 'flex', 'rage', 'nope', 'run', 'party'],
-  'cat': ['cat_happy', 'cat_love', 'cat_sleep', 'cat_cry', 'cat_cool', 'cat_shock'],
-  'ghost': ['ghost_joy', 'ghost_wow', 'ghost_sleep'],
-  'food': ['food_pizza', 'food_taco', 'food_donut'],
-  'game': ['game_pad', 'game_wow', 'game_dice'],
-};
+const packs = <String, List<String>>{}; // new downloadable packs go here
 
 Directory? _dir;
 
@@ -32,7 +26,11 @@ bool _saved(String file) => _dir != null && File('${_dir!.path}/$file').existsSy
 
 bool installed(String name) => bundled.contains(name) || (_saved('$name.png') && _saved('$name.webp'));
 
+/// Stickers from before the new art are drawn with the closest new one.
+const _old = {'cry': 'bloop_sad', 'sleep': 'bloop_sleepy', 'gg': 'bloop_wink', 'hype': 'bloop_party'};
+
 ImageProvider stickerImage(String name, bool stillImage) {
+  if (!bundled.contains(name)) name = _old[name] ?? 'bloop_happy';
   final file = '$name.${stillImage ? 'png' : 'webp'}';
   if (bundled.contains(name)) return AssetImage('assets/stickers/$file');
   if (_saved(file)) return FileImage(File('${_dir!.path}/$file'));

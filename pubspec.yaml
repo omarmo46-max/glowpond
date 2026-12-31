@@ -22,4 +22,5 @@ flutter:
   uses-material-design: false
   assets:
     - assets/stickers/
+    - assets/art/
     - assets/sounds/
