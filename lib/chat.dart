@@ -14,7 +14,11 @@ import 'models.dart';
 import 'motion.dart';
 import 'saved.dart';
 import 'stickers.dart';
+import 'groups.dart';
 import 'theme.dart';
+
+/// A message that is exactly one uploaded picture.
+final _picture = RegExp(r'^\[img:([A-Za-z0-9_.-]+)\]$');
 
 class Chats extends ConsumerStatefulWidget {
   const Chats({super.key});
@@ -84,6 +88,7 @@ class _ChatsState extends ConsumerState<Chats> {
                   }),
                 ),
               ),
+              if (online) Groups(open: (room, title) => open(room, title)),
               for (final d in dms)
                 CupertinoListTile(
                   title: Text(d['other']),
@@ -526,6 +531,9 @@ class _RoomState extends ConsumerState<Room> {
                           if (ribbo.any((n) => m.$2 == ':$n:')) ...[
                             if (m.$1 != me) Text(m.$1),
                             Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
+                          ] else if (_picture.hasMatch(m.$2)) ...[
+                            if (m.$1 != me) Text(m.$1),
+                            SizedBox(width: 240, child: PostImage(_picture.firstMatch(m.$2)![1]!)),
                           ] else
                             Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
                           if (hasShortLink(m.$2)) const LinkWarning(),
@@ -553,12 +561,23 @@ class _RoomState extends ConsumerState<Room> {
           ]),
         if (!request) Padding(padding: const EdgeInsets.all(8), child: CupertinoTextField(
             controller: input, onSubmitted: send, onChanged: typed, maxLength: 2000,
-            prefix: CupertinoButton(
-                onPressed: () async {
-                  final name = await pickSticker(context);
-                  if (name != null && mounted) await send(':$name:');
-                },
-                child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
+            prefix: Row(mainAxisSize: MainAxisSize.min, children: [
+              CupertinoButton(
+                  padding: const EdgeInsets.all(8),
+                  onPressed: () async {
+                    final name = await pickSticker(context);
+                    if (name != null && mounted) await send(':$name:');
+                  },
+                  child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
+              if (online)
+                CupertinoButton(
+                    padding: const EdgeInsets.all(8),
+                    onPressed: () => sync(context, () async {
+                          final name = await uploadImage();
+                          if (name != null && mounted) await send('[img:$name]');
+                        }),
+                    child: Icon(CupertinoIcons.photo, semanticLabel: t(context, 'Send a picture', 'ابعت صورة'))),
+            ]),
             suffix: CupertinoButton(onPressed: () => send(input.text), child: const Icon(CupertinoIcons.paperplane_fill)))),
       ])),
     );

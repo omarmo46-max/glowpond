@@ -3,6 +3,7 @@ import 'more.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'extras_pages.dart';
 import 'api.dart';
+import 'discover.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -135,6 +136,7 @@ class Explore extends ConsumerWidget {
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Explore', 'استكشاف'))),
       child: SafeArea(child: ListView(children: [
         section(t(context, 'Discover', 'اكتشف'), [
+          link(t(context, 'From your interests', 'من اهتماماتك'), const ForYou()),
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
           if (s.user != null) link(t(context, 'My posts', 'منشوراتي'), const MyPosts()),

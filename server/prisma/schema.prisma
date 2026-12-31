@@ -64,6 +64,7 @@ model User {
   postRequests PostRequest[]
   sessions     Session[]
   pondInvites  PondInvite[]
+  groups       ChatMember[]
   profileView  String    @default("all") // who sees profile details: all, following, none
 }
 model Pond {
@@ -161,6 +162,7 @@ model Vote {
   userId String
   postId String
   value  Int
+  createdAt DateTime @default(now())
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
   @@id([userId, postId])
@@ -356,4 +358,19 @@ model PondInvite {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   pond      Pond     @relation(fields: [pondId], references: [name], onDelete: Cascade)
   @@id([userId, pondId])
+}
+
+model ChatGroup {
+  id        String       @id @default(cuid())
+  name      String
+  createdAt DateTime     @default(now())
+  members   ChatMember[]
+}
+
+model ChatMember {
+  groupId String
+  userId  String
+  group   ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([groupId, userId])
 }

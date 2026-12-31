@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundExceptio
 import { WebSocket, WebSocketServer } from 'ws';
 import { Auth, Db, str, userOf, vanishAt } from './core';
 
-export const typingRoom = (data: string) => /^typing\|((?:pond|dm):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
+export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
 /** Pushes "this room changed" to the sockets of allowed users only. */
 @Injectable()
@@ -24,6 +24,8 @@ export class Live {
       const blocks = await this.db.block.count({ where: { OR: [
         { blockerId: t.fromId, blocked: t.to.username }, { blockerId: t.toId, blocked: t.from.username }] } });
       if (!blocks) ids = [t.fromId, t.toId];
+    } else if (kind === 'group') {
+      ids = (await this.db.chatMember.findMany({ where: { groupId: id } })).map((m) => m.userId);
     }
     if (!ids.includes(userId)) return;
     this.push(ids.filter((x) => x !== userId), `typing|${room}|${me.username}`);
@@ -66,6 +68,11 @@ export class ChatApi {
       const members = await this.db.membership.findMany({ where: { pondId: id ?? '', banned: false } });
       if (!members.some((m) => m.userId === userId)) throw new ForbiddenException('Join the pond first');
       return { ids: members.map((m) => m.userId), thread: null };
+    }
+    if (kind === 'group') {
+      const ids = (await this.db.chatMember.findMany({ where: { groupId: id ?? '' } })).map((m) => m.userId);
+      if (!ids.includes(userId)) throw new ForbiddenException('You are not in this group');
+      return { ids, thread: null };
     }
     const thread = await this.db.dmThread.findUnique({ where: { id: id ?? '' } });
     if (kind !== 'dm' || !thread || thread.blocked || ![thread.fromId, thread.toId].includes(userId))

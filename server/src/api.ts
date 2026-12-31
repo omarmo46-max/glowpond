@@ -339,11 +339,16 @@ export class ContentApi {
   }
 
   @Post('posts/:id/vote') @UseGuards(Auth)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async vote(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
     const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
     const key = { userId: r.userId, postId };
+    // Stops one account from pushing one person up or down: 20 new votes on them a day.
+    if (b.value !== 0 && p.authorId !== r.userId && !(await this.db.vote.findUnique({ where: { userId_postId: key } }))
+      && (await this.db.vote.count({ where: { userId: r.userId, post: { authorId: p.authorId }, createdAt: { gt: new Date(Date.now() - 864e5) } } })) >= 20)
+      throw new ForbiddenException('You voted on this person a lot today. Try again tomorrow');
     return this.db.vote.upsert({ where: { userId_postId: key }, create: { ...key, value: b.value }, update: { value: b.value } });
   }
 

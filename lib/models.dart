@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -98,8 +99,10 @@ class Post {
   int get total => score + vote;
   // A hidden score ranks as neutral; a much reported post ranks much lower.
   double get weight => scoreHidden ? 1 : (flagged && total > 0 ? total * .2 : total.toDouble());
-  double get rising => age < 24 ? weight / (age + 1) : -1;
-  double get hot => weight / ((age + 2) * (age + 2));
+  // Rising favours speed in the first day; Hot counts votes on a log scale, so early
+  // votes matter most and a post halves its rank about every 12 hours.
+  double get rising => age < 24 ? weight / pow(age + 2, 1.5) : -1;
+  double get hot => weight.sign * log(1 + weight.abs()) / ln2 - age / 12;
 }
 
 class Store extends ChangeNotifier {
