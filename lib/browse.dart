@@ -3,7 +3,7 @@ import 'more.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'extras_pages.dart';
 import 'api.dart';
-import 'discover.dart';
+import 'for_you.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'theme.dart';
