@@ -295,12 +295,6 @@ class _PostPageState extends ConsumerState<PostPage> {
   static const _vault = FlutterSecureStorage();
   String? get draftKey => widget.post.id == null ? null : 'cdraft_${widget.post.id}';
 
-  @override
-  void initState() {
-    super.initState();
-    restoreDraft();
-  }
-
   Future<void> restoreDraft() async {
     final key = draftKey;
     try {
@@ -403,6 +397,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   @override
   void initState() {
     super.initState();
+    restoreDraft();
     WidgetsBinding.instance.addPostFrameCallback(
         (_) => sync(context, () => loadComments(ref.read(storeProvider), widget.post)));
   }
