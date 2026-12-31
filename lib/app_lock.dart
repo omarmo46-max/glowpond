@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'device.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -174,7 +175,13 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
                     child: PinPad(
                       title: t(context, 'Enter your code', 'أدخل رمزك'),
                       onPin: check,
-                      footer: CupertinoButton(
+                      footer: Column(mainAxisSize: MainAxisSize.min, children: [
+                        BiometricButton(
+                            onUnlocked: () => setState(() {
+                                  locked = false;
+                                  fails = 0;
+                                })),
+                        CupertinoButton(
                         onPressed: () async {
                           // Forgetting the code means signing in again.
                           final user = widget.user;
@@ -187,6 +194,7 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
                         },
                         child: Text(t(context, 'Forgot? Sign out', 'نسيت؟ تسجيل الخروج')),
                       ),
+                      ]),
                     ),
                   ),
                 ),

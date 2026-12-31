@@ -1,5 +1,7 @@
 # Glowpond (الدفعة 4)
 
+After `flutter create`, run `python tool/setup_platforms.py` to add the permissions and links the app needs.
+
 ## التثبيت
 1. ثبّت Flutter من https://docs.flutter.dev/get-started/install ثم نفّذ `flutter doctor` وأصلح ما يظهر.
 2. حسب المنصة:

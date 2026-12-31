@@ -10,6 +10,7 @@ import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
+import 'device.dart';
 import 'email.dart';
 import 'extras_pages.dart';
 import 'package:flutter/services.dart';
@@ -149,7 +150,7 @@ class _AppState extends ConsumerState<GlowpondApp> {
           ? const Splash()
           : ref.watch(storeProvider).user == null
               ? const Welcome()
-              : const Shell(),
+              : const DeepLinks(child: Shell()),
     );
   }
 }

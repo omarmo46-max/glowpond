@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'blocked.dart';
+import 'device.dart';
 import 'bloop.dart';
 import 'edit.dart';
 import 'feed.dart';
@@ -18,6 +19,8 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (!own) 'abuse': t(context, 'Report abuse', 'بلاغ: إساءة'),
     'copy': t(context, 'Copy text', 'نسخ النص'),
     'share': t(context, 'Copy share card', 'نسخ بطاقة المشاركة'),
+    if (p.id != null) 'link': t(context, 'Copy link', 'نسخ الرابط'),
+    if (p.id != null) 'qr': t(context, 'QR code', 'رمز QR'),
     'why': t(context, 'Why am I seeing this?', 'لماذا يظهر لي هذا؟'),
     if (!own) 'less': t(context, 'Not interested in p/${p.pond}', 'غير مهتم بـ p/${p.pond}'),
     if (own) 'lock': p.locked ? t(context, 'Unlock comments', 'فتح التعليقات') : t(context, 'Lock comments', 'قفل التعليقات'),
@@ -43,6 +46,11 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     ),
   );
   if (pick == null) return;
+  if (pick == 'link' || pick == 'qr') {
+    if (!context.mounted) return;
+    await (pick == 'link' ? copyPostLink(context, p.id!) : showPostQr(context, p.id!));
+    return;
+  }
   if (pick == 'share') {
     await Clipboard.setData(ClipboardData(text: '🐸 Glowpond · p/${p.pond}\n${p.author}:\n\n${p.text}'));
     if (context.mounted) toast(context, t(context, 'Copied. Paste it anywhere.', 'اتنسخت. الصقها في أي مكان.'));
