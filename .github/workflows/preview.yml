@@ -1,0 +1,15 @@
+name: preview
+on: {push: {branches: [previews]}}
+permissions: {contents: write}
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.41.9}
+      - run: flutter pub get
+      - run: flutter test --update-goldens test/art_test.dart
+      - run: |
+          git config user.name previews && git config user.email previews@users.noreply.github.com
+          git add -f test/goldens && git commit -m 'Rendered art' && git push
