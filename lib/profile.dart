@@ -103,6 +103,40 @@ class _UserPageState extends ConsumerState<UserPage> {
         if (info.isNotEmpty)
           Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
               '${t(context, 'Joined', 'انضم')} ${info['joined'].toString().substring(0, 10)}', textAlign: TextAlign.center),
+        if ((info['status'] ?? '') != '') Text('💬 ${info['status']}', textAlign: TextAlign.center),
+        if ((info['badges'] as List? ?? const []).isNotEmpty)
+          Text(
+              [
+                for (final b in info['badges'] as List)
+                  {
+                    'year': t(context, '🎂 1 year', '🎂 سنة معنا'),
+                    'glow': t(context, '✨ 100 Glow', '✨ 100 Glow'),
+                    'awarded': t(context, '🏅 Awarded', '🏅 صاحب جوائز'),
+                    'popular': t(context, '🤝 Popular', '🤝 محبوب'),
+                  }[b] ?? '$b'
+              ].join('  '),
+              textAlign: TextAlign.center),
+        if (online && own && info.isNotEmpty)
+          CupertinoButton(
+              onPressed: () async {
+                var status = '${info['status'] ?? ''}';
+                final save = await showCupertinoDialog<bool>(
+                    context: context,
+                    builder: (d) => CupertinoAlertDialog(
+                          title: Text(t(d, 'Your status', 'حالتك')),
+                          content: CupertinoTextFormFieldRow(initialValue: status, maxLength: 60, onChanged: (v) => status = v),
+                          actions: [
+                            CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
+                            CupertinoDialogAction(onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Save', 'حفظ'))),
+                          ],
+                        ));
+                if (save != true || !context.mounted) return;
+                await sync(context, () async {
+                  await api('me/status', {'status': status});
+                  await load();
+                });
+              },
+              child: Text(t(context, 'Set status', 'اكتب حالتك'))),
         if (online && own && info.isNotEmpty)
           CupertinoListTile(
               title: Text(t(context, 'Hide my follower counts', 'إخفاء أعداد المتابعين')),

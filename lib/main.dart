@@ -220,6 +220,14 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
           CupertinoListTile(
+              title: Text(t(context, 'Show fresh posts in Hot', 'إظهار المنشورات الجديدة في الرائج')),
+              trailing: CupertinoSwitch(
+                  value: ref.watch(storeProvider).flags.contains('freshChance'),
+                  onChanged: (on) {
+                    final s = ref.read(storeProvider);
+                    s.change(() => on ? s.flags.add('freshChance') : s.flags.remove('freshChance'));
+                  })),
+          CupertinoListTile(
               title: Text(t(context, 'Mix ponds in the feed', 'تنويع البرك في الرئيسية')),
               trailing: CupertinoSwitch(
                   value: ref.watch(storeProvider).flags.contains('variety'),

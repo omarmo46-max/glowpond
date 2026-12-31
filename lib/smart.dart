@@ -1,0 +1,55 @@
+/// One inbox line per kind, naming the latest people. Input is newest first.
+List<(String kind, List<String> actors)> groupNotices(List notices) {
+  final groups = <String, List<String>>{};
+  for (final n in notices) {
+    groups.putIfAbsent('${n['kind']}', () => []).add('${n['actor']}');
+  }
+  return [for (final e in groups.entries) (e.key, e.value)];
+}
+
+String actorsLine(List<String> actors) {
+  final names = actors.toSet().toList();
+  final shown = names.take(2).join('، ');
+  return names.length > 2 ? '$shown +${names.length - 2}' : shown;
+}
+
+int _distance(String a, String b) {
+  var row = List.generate(b.length + 1, (i) => i);
+  for (var i = 0; i < a.length; i++) {
+    final next = [i + 1];
+    for (var j = 0; j < b.length; j++) {
+      final swap = row[j] + (a[i] == b[j] ? 0 : 1);
+      final edit = next[j] < row[j + 1] ? next[j] + 1 : row[j + 1] + 1;
+      next.add(swap < edit ? swap : edit);
+    }
+    row = next;
+  }
+  return row.last;
+}
+
+/// The closest known word when [typed] looks like a slip, otherwise null.
+String? didYouMean(String typed, Iterable<String> words) {
+  if (typed.length < 3 || words.contains(typed)) return null;
+  String? best;
+  var score = typed.length > 5 ? 3 : 2;
+  for (final w in words) {
+    final d = _distance(typed, w);
+    if (d < score && !w.startsWith(typed)) {
+      best = w;
+      score = d;
+    }
+  }
+  return best;
+}
+
+/// Puts one fresh, little-voted post after every four, so new authors get seen.
+List<T> giveNewAChance<T>(List<T> posts, bool Function(T) isFresh) {
+  final fresh = posts.where(isFresh).toList(), rest = posts.where((p) => !isFresh(p)).toList();
+  final out = <T>[];
+  var f = 0;
+  for (var i = 0; i < rest.length; i++) {
+    out.add(rest[i]);
+    if (i % 4 == 3 && f < fresh.length) out.add(fresh[f++]);
+  }
+  return out..addAll(fresh.skip(f));
+}

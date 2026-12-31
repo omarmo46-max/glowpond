@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'smart.dart';
 import 'pond_hub.dart';
 import 'api.dart';
 import 'theme.dart';
@@ -49,8 +50,9 @@ class _InboxState extends State<Inbox> {
                     setState(() => on ? muted.remove(k.key) : muted.add(k.key));
                     sync(context, () => api('me/muted', {'muted': muted.toList()}));
                   })),
-        for (final n in notices)
-          CupertinoListTile(title: Text('${n['actor']}: ${kinds[n['kind']]}')),
+        for (final (kind, actors) in groupNotices(notices))
+          CupertinoListTile(
+              title: Text('${kinds[kind] ?? kind} (${actors.length})'), subtitle: Text(actorsLine(actors))),
         if (scheduled.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Scheduled', 'المجدولة'))),
         for (final p in scheduled)
           CupertinoListTile(

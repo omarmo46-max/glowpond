@@ -25,6 +25,7 @@ model User {
   tokenVersion Int     @default(0)
   hideFollows Boolean @default(false)
   quietUntil  DateTime?
+  status      String    @default("")
   resetCode    ResetCode?
   verified     Boolean @default(false)
   verifyCode   VerifyCode?

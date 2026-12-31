@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
+import 'smart.dart';
 import 'browse.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
@@ -24,6 +25,14 @@ class _SignUpState extends ConsumerState<SignUp> {
   DateTime? birth;
   var agreed = false;
   final picks = <String>{};
+  final nameBox = TextEditingController();
+  var ideas = <String>[];
+
+  @override
+  void dispose() {
+    nameBox.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +46,23 @@ class _SignUpState extends ConsumerState<SignUp> {
         const Center(child: Bloop(mood: Mood.party)),
         CupertinoTextField(
             placeholder: t(context, 'Username', 'اسم المستخدم'),
-            onChanged: (v) => setState(() => name = v.trim().toLowerCase())),
+            controller: nameBox,
+            onChanged: (v) => setState(() {
+                  name = v.trim().toLowerCase();
+                  ideas = [];
+                })),
+        if (online && name.length >= 3)
+          CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final r = await api('auth/names', {'name': name}) as Map;
+                    if (mounted) setState(() => ideas = List<String>.from(r['names']));
+                  }),
+              child: Text(t(context, 'Suggest free names', 'اقترح أسماء متاحة'))),
+        Wrap(children: [
+          for (final idea in ideas)
+            CupertinoButton(
+                onPressed: () => setState(() => nameBox.text = name = idea), child: Text(idea)),
+        ]),
         if (name.isNotEmpty)
           Text(valid ? t(context, 'Available', 'متاح') : taken
               ? '${t(context, 'Taken. Try', 'مستخدم. جرّب')} ${name}_glow'
@@ -252,6 +277,15 @@ class _SearchState extends ConsumerState<Search> {
                       s.change(() => s.searches.remove(words));
                     },
                     child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
+        if (didYouMean(q, [...ref.watch(storeProvider).ponds.keys, for (final e in trendingTags(ref.watch(storeProvider).visible)) e.key])
+            case final guess?)
+          CupertinoButton(
+              onPressed: () {
+                box.text = q = guess;
+                ask();
+                setState(() {});
+              },
+              child: Text(t(context, 'Did you mean $guess?', 'هل تقصد $guess؟'))),
         if (q.isNotEmpty)
           Wrap(children: [
             for (final pond in ref.watch(storeProvider).ponds.keys.where((p) => p.toLowerCase().startsWith(q)).take(4))

@@ -13,6 +13,15 @@ import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, link
 export class AuthApi {
   constructor(private db: Db) {}
 
+  /** Free names close to the one asked for. */
+  @Post('names')
+  async names(@Body() b: any) {
+    const base = str(b.name, 20, 3).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'frog';
+    const tries = [base, `${base}_glow`, `${base}_pond`, `the_${base}`, `${base}${new Date().getFullYear() % 100}`, `${base}_${Math.floor(Math.random() * 900) + 100}`];
+    const used = new Set((await this.db.user.findMany({ where: { username: { in: tries } }, select: { username: true } })).map((u) => u.username));
+    return { free: !used.has(base), names: tries.slice(1).filter((n) => !used.has(n)).slice(0, 3) };
+  }
+
   @Post('register')
   async register(@Body() b: any) {
     const username = str(b.username, 20, 3).toLowerCase();

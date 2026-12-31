@@ -18,7 +18,13 @@ export class UsersApi {
       this.db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: u.id, post: { removed: null } } } }),
     ]);
     return { username: u.username, avatar: u.avatar, photo: u.photo, bio: u.bio, banner: u.banner,
-      joined: u.createdAt, hideFollows: u.hideFollows,
+      joined: u.createdAt, hideFollows: u.hideFollows, status: u.status,
+      badges: [
+        ...(Date.now() - u.createdAt.getTime() > 365 * 86400000 ? ['year'] : []),
+        ...((glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) >= 100 ? ['glow'] : []),
+        ...(awards >= 5 ? ['awarded'] : []),
+        ...(followers >= 10 && !u.hideFollows ? ['popular'] : []),
+      ],
       followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
   }
 
@@ -36,6 +42,12 @@ export class UsersApi {
   @Post('me/hide-follows') @UseGuards(Auth)
   async hideFollows(@Req() r: any, @Body() b: any) {
     await this.db.user.update({ where: { id: r.userId }, data: { hideFollows: b.hidden === true } });
+    return { ok: true };
+  }
+
+  @Post('me/status') @UseGuards(Auth)
+  async status(@Req() r: any, @Body() b: any) {
+    await this.db.user.update({ where: { id: r.userId }, data: { status: str(b.status, 60, 0).trim() } });
     return { ok: true };
   }
 

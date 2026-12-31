@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'smart.dart';
 import 'more.dart';
 import 'browse.dart';
 import 'package:flutter/rendering.dart';
@@ -51,6 +52,12 @@ class _FeedState extends ConsumerState<Feed> {
             2 => b.total - a.total,
             _ => b.rising.compareTo(a.rising),
           });
+    if (sort == 0 && s.flags.contains('freshChance')) {
+      final mixed = giveNewAChance<Post>(posts, (p) => p.age < 6 && p.total <= 1);
+      posts
+        ..clear()
+        ..addAll(mixed);
+    }
     if (s.flags.contains('variety')) {
       final spread = spreadPonds(posts);
       posts
