@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'more.dart';
 import 'browse.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +51,12 @@ class _FeedState extends ConsumerState<Feed> {
             2 => b.total - a.total,
             _ => b.rising.compareTo(a.rising),
           });
+    if (s.flags.contains('variety')) {
+      final spread = spreadPonds(posts);
+      posts
+        ..clear()
+        ..addAll(spread);
+    }
     return CupertinoPageScaffold(
       child: CustomScrollView(
           key: const PageStorageKey('home-feed'),
@@ -720,6 +727,15 @@ class _PostPageState extends ConsumerState<PostPage> {
                     if (name != null && mounted) await send('', null, const [], null, name);
                   }),
               child: Text(t(context, 'Reply with a photo', 'رد بصورة'))),
+          if (!widget.post.locked)
+            CupertinoButton(
+                onPressed: () async {
+                  final reply = await pickReply(context, ref.read(storeProvider), input.text);
+                  if (reply == null || !mounted) return;
+                  input.text = reply;
+                  typed(reply);
+                },
+                child: Text(t(context, 'Quick replies', 'ردود جاهزة'))),
           // Live preview of the effects before sending.
           if (spans.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: FxText(input.text, spans)),
           Padding(

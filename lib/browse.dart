@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'more.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'extras_pages.dart';
 import 'api.dart';
@@ -137,6 +138,7 @@ class Explore extends ConsumerWidget {
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
           if (s.user != null) link(t(context, 'My posts', 'منشوراتي'), const MyPosts()),
+          link(t(context, 'Your interests', 'اهتماماتك'), const Interests()),
           link(t(context, 'Post templates', 'قوالب المنشورات'), const Templates()),
           link(t(context, 'Missions and badges', 'المهام والشارات'), const Achievements()),
           if (posts.isNotEmpty)

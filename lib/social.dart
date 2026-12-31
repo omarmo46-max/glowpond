@@ -16,6 +16,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (!own) 'spam': t(context, 'Report spam', 'بلاغ: سبام'),
     if (!own) 'abuse': t(context, 'Report abuse', 'بلاغ: إساءة'),
     'copy': t(context, 'Copy text', 'نسخ النص'),
+    'share': t(context, 'Copy share card', 'نسخ بطاقة المشاركة'),
     'why': t(context, 'Why am I seeing this?', 'لماذا يظهر لي هذا؟'),
     if (!own) 'less': t(context, 'Not interested in p/${p.pond}', 'غير مهتم بـ p/${p.pond}'),
     if (own) 'lock': p.locked ? t(context, 'Unlock comments', 'فتح التعليقات') : t(context, 'Lock comments', 'قفل التعليقات'),
@@ -37,6 +38,11 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     ),
   );
   if (pick == null) return;
+  if (pick == 'share') {
+    await Clipboard.setData(ClipboardData(text: '🐸 Glowpond · p/${p.pond}\n${p.author}:\n\n${p.text}'));
+    if (context.mounted) toast(context, t(context, 'Copied. Paste it anywhere.', 'اتنسخت. الصقها في أي مكان.'));
+    return;
+  }
   if (pick == 'copy') {
     await Clipboard.setData(ClipboardData(text: p.text));
     return;

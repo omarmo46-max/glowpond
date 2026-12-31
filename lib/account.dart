@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
+import 'browse.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'bloop.dart';
@@ -251,6 +252,17 @@ class _SearchState extends ConsumerState<Search> {
                       s.change(() => s.searches.remove(words));
                     },
                     child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
+        if (q.isNotEmpty)
+          Wrap(children: [
+            for (final pond in ref.watch(storeProvider).ponds.keys.where((p) => p.toLowerCase().startsWith(q)).take(4))
+              CupertinoButton(onPressed: () => open(PondPage(pond)), child: Text('p/$pond')),
+            for (final e in trendingTags(ref.watch(storeProvider).visible)
+                .where((e) => e.key.startsWith(q.replaceFirst('#', '')))
+                .take(4))
+              CupertinoButton(
+                  onPressed: () => open(PostList('#${e.key}', (p) => hashtags(p.text).contains(e.key))),
+                  child: Text('#${e.key}')),
+          ]),
         if (q.isEmpty && recent.isNotEmpty)
           Wrap(children: [
             for (final words in recent)

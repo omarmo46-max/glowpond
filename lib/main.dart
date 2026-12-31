@@ -219,6 +219,14 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Animations', 'الحركات'), motionProvider),
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
+          CupertinoListTile(
+              title: Text(t(context, 'Mix ponds in the feed', 'تنويع البرك في الرئيسية')),
+              trailing: CupertinoSwitch(
+                  value: ref.watch(storeProvider).flags.contains('variety'),
+                  onChanged: (on) {
+                    final s = ref.read(storeProvider);
+                    s.change(() => on ? s.flags.add('variety') : s.flags.remove('variety'));
+                  })),
           row(t(context, 'Compact feed', 'مسافات مضغوطة'), compactProvider),
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),

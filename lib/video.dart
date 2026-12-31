@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'more.dart';
 import 'package:video_player/video_player.dart';
 import 'api.dart';
 
@@ -81,6 +82,14 @@ class _PostVideoState extends State<PostVideo> {
                       AspectRatio(aspectRatio: value.aspectRatio, child: VideoPlayer(p)),
                       if (!value.isPlaying)
                         const Icon(CupertinoIcons.play_circle_fill, size: 56, color: Color(0xFFFFFFFF)),
+                      Positioned(
+                          right: 0,
+                          top: 0,
+                          child: CupertinoButton(
+                              onPressed: () => Navigator.of(context, rootNavigator: true)
+                                  .push(CupertinoPageRoute<void>(builder: (_) => FullVideo(p))),
+                              child: const Icon(CupertinoIcons.fullscreen,
+                                  color: Color(0xFFFFFFFF), semanticLabel: 'Full screen'))),
                       Positioned(left: 0, right: 0, bottom: 0, child: VideoProgressIndicator(p, allowScrubbing: true)),
                     ])),
           ),
