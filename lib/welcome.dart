@@ -15,6 +15,8 @@ final guestProvider = StateProvider((_) => false);
 const _clientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
 const _serverId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
 
+const _bloopId = Object(); // Expando keys cannot be strings.
+
 bool get _googleWorksHere =>
     kIsWeb || const {TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
@@ -64,7 +66,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
         child: SafeArea(child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-            const Appear('welcome-bloop', child: Center(child: Bloop(size: 140, mood: Mood.party))),
+            const Appear(_bloopId, child: Center(child: Bloop(size: 140, mood: Mood.party))),
             const Text('Glowpond', textAlign: TextAlign.center, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
             Text(t(context, 'Jump in. The water glows.', 'اقفز، فالماء يتوهج.'), textAlign: TextAlign.center),
             const SizedBox(height: 28),
