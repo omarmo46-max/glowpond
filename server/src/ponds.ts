@@ -22,6 +22,37 @@ export class PondApi {
     return u.id;
   }
 
+  /** Members only, so the list is not public. */
+  @Get('ponds/:pond/members') @UseGuards(Auth)
+  async people(@Req() r: any, @Param('pond') pondId: string) {
+    const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId } } });
+    if (!me || me.banned) throw new ForbiddenException('Join the pond first');
+    const rows = await this.db.membership.findMany({ where: { pondId, banned: false }, include: { user: { select: { username: true } } }, orderBy: { role: 'desc' }, take: 200 });
+    const pond = await this.db.pond.findUniqueOrThrow({ where: { name: pondId } });
+    return { closed: pond.closed, members: rows.map((m) => ({ username: m.user.username, role: m.role })) };
+  }
+
+  @Post('ponds/:pond/owner') @UseGuards(Auth)
+  async transfer(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
+    if ((await this.staff(r.userId, pondId)) !== 'OWNER') throw new ForbiddenException('Owner only');
+    const userId = await this.user(b.username);
+    const key = { userId_pondId: { userId, pondId } };
+    const target = await this.db.membership.findUnique({ where: key });
+    if (userId === r.userId || !target || target.banned) throw new ForbiddenException('Pick another member');
+    await this.db.$transaction([
+      this.db.membership.update({ where: key, data: { role: 'OWNER' } }),
+      this.db.membership.update({ where: { userId_pondId: { userId: r.userId, pondId } }, data: { role: 'MODERATOR' } }),
+    ]);
+    return { ok: true };
+  }
+
+  @Post('ponds/:pond/close') @UseGuards(Auth)
+  async close(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
+    if ((await this.staff(r.userId, name)) !== 'OWNER') throw new ForbiddenException('Owner only');
+    await this.db.pond.update({ where: { name }, data: { closed: b.closed === true } });
+    return { ok: true };
+  }
+
   @Post('ponds/:pond/rules') @UseGuards(Auth)
   async rules(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     await this.staff(r.userId, name);

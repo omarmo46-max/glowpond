@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'pond_pages.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'feed.dart';
@@ -75,6 +76,15 @@ class PondPage extends ConsumerWidget {
       navigationBar: CupertinoNavigationBar(middle: Text('p/$name')),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         Text(rules.isEmpty ? t(context, 'No rules yet.', 'لا توجد قواعد بعد.') : rules),
+        Wrap(children: [
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondSearch(name))),
+              child: Text(t(context, 'Search this pond', 'ابحث في البركة'))),
+          if (online && s.user != null && s.joined.contains(name))
+            CupertinoButton(
+                onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondMembers(name, s.user!))),
+                child: Text(t(context, 'Members', 'الأعضاء'))),
+        ]),
         // The server rejects these for anyone who is not a moderator.
         if (online && s.user != null && s.joined.contains(name))
           Wrap(children: [

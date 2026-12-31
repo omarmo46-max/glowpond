@@ -25,6 +25,23 @@ class Interests extends ConsumerWidget {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Your interests', 'اهتماماتك'))),
       child: SafeArea(child: ListView(children: [
+        // Authors from the ponds you joined whom you do not follow yet.
+        for (final name in {
+          for (final p in s.visible)
+            if (s.joined.contains(p.pond) && p.author != s.user && !s.following.contains(p.author)) p.author
+        }.take(5))
+          CupertinoListTile(
+              title: Text(name),
+              subtitle: Text(t(context, 'Suggested to follow', 'اقتراح للمتابعة')),
+              trailing: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: online && s.user != null
+                      ? () => sync(context, () async {
+                            final r = await api('users/$name/follow', {});
+                            s.change(() => r['following'] ? s.following.add(name) : s.following.remove(name));
+                          })
+                      : () => s.change(() => s.following.add(name)),
+                  child: Text(t(context, 'Follow', 'متابعة')))),
         for (final pond in s.ponds.keys)
           CupertinoListTile(
               title: Text('p/$pond'),

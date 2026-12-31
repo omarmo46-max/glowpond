@@ -101,8 +101,17 @@ class _UserPageState extends ConsumerState<UserPage> {
         Text('${level.$2} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
         if ((info['bio'] ?? '') != '') Text(info['bio'], textAlign: TextAlign.center),
         if (info.isNotEmpty)
-          Text('${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · ${info['awards']} 🏅\n'
+          Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
               '${t(context, 'Joined', 'انضم')} ${info['joined'].toString().substring(0, 10)}', textAlign: TextAlign.center),
+        if (online && own && info.isNotEmpty)
+          CupertinoListTile(
+              title: Text(t(context, 'Hide my follower counts', 'إخفاء أعداد المتابعين')),
+              trailing: CupertinoSwitch(
+                  value: info['hideFollows'] == true,
+                  onChanged: (v) => sync(context, () async {
+                        await api('me/hide-follows', {'hidden': v});
+                        await load();
+                      }))),
         if (online && s.user != null)
           Wrap(alignment: WrapAlignment.center, children: own
               ? [CupertinoButton(onPressed: edit, child: Text(t(context, 'Edit profile', 'تعديل الصفحة')))]

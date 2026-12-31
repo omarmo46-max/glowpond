@@ -18,7 +18,8 @@ export class UsersApi {
       this.db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: u.id, post: { removed: null } } } }),
     ]);
     return { username: u.username, avatar: u.avatar, photo: u.photo, bio: u.bio, banner: u.banner,
-      joined: u.createdAt, followers, following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
+      joined: u.createdAt, hideFollows: u.hideFollows,
+      followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
   }
 
   @Post('users/:name/block') @UseGuards(Auth)
@@ -29,6 +30,12 @@ export class UsersApi {
       if (!(await this.db.user.findUnique({ where: { username: key.blocked } }))) throw new NotFoundException('No such user');
       await this.db.block.upsert({ where: { blockerId_blocked: key }, create: key, update: {} });
     }
+    return { ok: true };
+  }
+
+  @Post('me/hide-follows') @UseGuards(Auth)
+  async hideFollows(@Req() r: any, @Body() b: any) {
+    await this.db.user.update({ where: { id: r.userId }, data: { hideFollows: b.hidden === true } });
     return { ok: true };
   }
 
