@@ -262,7 +262,9 @@ class PostCard extends ConsumerWidget {
                 padding: EdgeInsets.zero,
                 onPressed: () => _open(context, SeriesPage(post.author, post.series)),
                 child: Text('📚 ${post.series}')),
-          FxText(post.text, post.fx),
+          DefaultTextStyle.merge(
+              style: TextStyle(height: s.flags.contains('reading') ? 1.8 : null),
+              child: FxText(post.text, post.fx)),
           if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
             Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),

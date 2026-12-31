@@ -1,3 +1,5 @@
+import 'tools.dart';
+import 'motion.dart';
 import 'interests.dart';
 import 'words.dart';
 import 'dart:async';
@@ -59,6 +61,14 @@ class _AppState extends ConsumerState<GlowpondApp> {
   String? lastUser;
   String? celebrating; // set only by a sign-in made now, never by a restored session
   Timer? party;
+  Timer? rest;
+  int minutes = 0; // minutes with the app in front
+
+  @override
+  void dispose() {
+    rest?.cancel();
+    super.dispose();
+  }
 
   void endParty() {
     party?.cancel();
@@ -91,6 +101,15 @@ class _AppState extends ConsumerState<GlowpondApp> {
     if (lastUser != null && user == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => nav.currentState?.popUntil((r) => r.isFirst));
     }
+    rest ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!ref.read(storeProvider).flags.contains('break') ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) {
+        return;
+      }
+      if (++minutes % 30 != 0) return;
+      final c = nav.currentState?.overlay?.context;
+      if (c != null) toast(c, t(c, 'Time for a short break 🌙', 'وقت استراحة قصيرة 🌙'));
+    });
     if (!splash && lastUser == null && user != null) {
       celebrating = user;
       party?.cancel();
@@ -274,6 +293,12 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
+          CupertinoListTile(
+              leading: const Icon(CupertinoIcons.compass),
+              title: Text(t(context, 'Explore and tools', 'استكشاف وأدوات')),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute<void>(builder: (_) => const Tools()))),
           CupertinoListTile(
               title: Text(t(context, 'Feed filters and muting', 'الفلاتر والكتم')),
               trailing: const CupertinoListTileChevron(),
