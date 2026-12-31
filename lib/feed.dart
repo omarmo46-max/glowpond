@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
@@ -216,6 +217,7 @@ class PostCard extends ConsumerWidget {
           if (post.flair != null)
             Text('# ${post.flair}', style: const TextStyle(color: yellow, fontWeight: FontWeight.w700)),
           FxText(post.text, post.fx),
+          if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
             Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
           if (post.image != null) PostImage(post.image!),
@@ -290,9 +292,37 @@ class PostPage extends ConsumerStatefulWidget {
 
 class _PostPageState extends ConsumerState<PostPage> {
   final input = TextEditingController();
+  static const _vault = FlutterSecureStorage();
+  String? get draftKey => widget.post.id == null ? null : 'cdraft_${widget.post.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    restoreDraft();
+  }
+
+  Future<void> restoreDraft() async {
+    final key = draftKey;
+    try {
+      final saved = key == null ? null : await _vault.read(key: key);
+      if (!mounted) return;
+      if (saved != null && input.text.isEmpty) input.text = saved;
+      // Saved as the person types; an empty box removes the draft.
+      input.addListener(() async {
+        if (key == null) return;
+        try {
+          await _vault.write(key: key, value: input.text.isEmpty ? null : input.text);
+        } catch (e) {
+          debugPrint('$e');
+        }
+      });
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
   Comment? replyTo;
   final folded = <Comment>{};
-  var order = 0; // 0 top, 1 new, 2 old
+  var order = 0; // 0 top, 1 new, 2 old, 3 most discussed
   var spans = <Span>[];
   var old = '';
   var busy = false;
@@ -427,6 +457,12 @@ class _PostPageState extends ConsumerState<PostPage> {
               actions: [
                 CupertinoActionSheetAction(
                     onPressed: () => Navigator.pop(m, 'reply'), child: Text(t(m, 'Reply', 'رد'))),
+                CupertinoActionSheetAction(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: c.text));
+                      Navigator.pop(m);
+                    },
+                    child: Text(t(m, 'Copy text', 'نسخ النص'))),
                 if (own && (c.id != null || !online))
                   CupertinoActionSheetAction(
                       onPressed: () => Navigator.pop(m, 'edit'),
@@ -465,6 +501,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   List<Comment> sorted(List<Comment> list) => [...list]..sort((a, b) => switch (order) {
         0 => b.total != a.total ? b.total - a.total : a.at.compareTo(b.at),
         1 => b.at.compareTo(a.at),
+        3 => b.replies.length != a.replies.length ? b.replies.length - a.replies.length : b.total - a.total,
         _ => a.at.compareTo(b.at),
       });
 
@@ -527,7 +564,7 @@ class _PostPageState extends ConsumerState<PostPage> {
             CupertinoSlidingSegmentedControl<int>(
               groupValue: order,
               onValueChanged: (v) => setState(() => order = v!),
-              children: {0: Text(t(context, 'Top', 'الأعلى')), 1: Text(t(context, 'New', 'الأحدث')), 2: Text(t(context, 'Old', 'الأقدم'))},
+              children: {0: Text(t(context, 'Top', 'الأعلى')), 1: Text(t(context, 'New', 'الأحدث')), 2: Text(t(context, 'Old', 'الأقدم')), 3: Text(t(context, 'Talked', 'الأكثر نقاشاً'))},
             ),
             if (online && widget.post.comments.length >= 4) CupertinoButton(
                 onPressed: () => sync(context, () async {

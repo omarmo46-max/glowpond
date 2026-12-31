@@ -12,11 +12,11 @@ class Sticker extends StatelessWidget {
   final String name;
   final double size;
   @override
-  Widget build(BuildContext context) => Image(
-        image: stickerImage(name, still(context)),
+  Widget build(BuildContext context) => Consumer(builder: (context, ref, _) => Image(
+        image: stickerImage(name, still(context) || ref.watch(dataSaverProvider)),
         width: size, height: size, semanticLabel: 'Sticker $name', gaplessPlayback: true,
         errorBuilder: (_, __, ___) => SizedBox.square(dimension: size, child: const Icon(CupertinoIcons.cloud_download)),
-      );
+      ));
 }
 
 Future<String?> pickSticker(BuildContext context) =>

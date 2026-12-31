@@ -7,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 final darkProvider = StateProvider((_) => true);
 final motionProvider = StateProvider((_) => true);
 final arabicProvider = StateProvider((_) => false);
+final bigTextProvider = StateProvider((_) => false);
+final dataSaverProvider = StateProvider((_) => false);
 
 const navy = Color(0xFF0D1026), pink = Color(0xFFFF5DA2), teal = Color(0xFF2EF2C9),
     yellow = Color(0xFFFFD84D), violet = Color(0xFF8B6CFF);

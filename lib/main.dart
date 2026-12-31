@@ -98,7 +98,11 @@ class _AppState extends ConsumerState<GlowpondApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (c, child) => MediaQuery(
         data: MediaQuery.of(c).copyWith(
-            disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c)),
+            disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c),
+            // Added on top of the phone's own text size.
+            textScaler: ref.watch(bigTextProvider)
+                ? TextScaler.linear(MediaQuery.textScalerOf(c).scale(1) * 1.2)
+                : MediaQuery.textScalerOf(c)),
         child: Stack(fit: StackFit.expand, children: [
           child!,
           if (celebrating != null) Celebrate(celebrating!, onDone: endParty),
@@ -206,6 +210,8 @@ class Settings extends ConsumerWidget {
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(children: [
           row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
           row(t(context, 'Animations', 'الحركات'), motionProvider),
+          row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
+          row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
           if (ref.watch(storeProvider).user != null)
             CupertinoListTile(
