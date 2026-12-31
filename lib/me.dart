@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'smart.dart';
 import 'pond_hub.dart';
 import 'api.dart';
+import 'invites.dart';
 import 'theme.dart';
 
 export 'avatar.dart';
@@ -94,6 +95,10 @@ class _InboxState extends State<Inbox> {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Inbox', 'الوارد'))),
       child: SafeArea(child: ListView(children: [
+        CupertinoListTile(
+            title: Text(t(context, 'Co-author invites', 'دعوات المشاركة في الكتابة')),
+            trailing: const CupertinoListTileChevron(),
+            onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const CoauthorInvites()))),
         CupertinoButton(
             onPressed: () => pauseNotices(context), child: Text(t(context, 'Pause notifications', 'إيقاف الإشعارات مؤقتاً'))),
         CupertinoListTile(

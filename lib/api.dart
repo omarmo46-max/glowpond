@@ -264,6 +264,10 @@ Future<String?> uploadImage({Future<Uint8List?> Function(Uint8List)? edit}) asyn
     if (edited == null) return null;
     bytes = edited;
   }
+  return uploadBytes(bytes);
+}
+
+Future<String> uploadBytes(Uint8List bytes) async {
   final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media'))
     ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
     ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'upload'));
@@ -355,6 +359,7 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..pollMulti = p['pollMulti'] == true
             ..voters = p['voters'] ?? 0
             ..series = p['series'] ?? ''
+            ..coauthor = p['coauthor']
             ..pollImages = List<String>.from(p['pollImages'] ?? []);
 
 /// Adds one author's posts to the store so votes and saves work on them.

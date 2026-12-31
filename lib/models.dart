@@ -90,6 +90,7 @@ class Post {
   final picking = <int>{}; // marked but not yet sent, in a multiple-choice poll
   String series = '';
   bool shared = false; // a repost
+  String? coauthor;
   Map? original; // the reposted post, null once it is gone
   var pollImages = <String>[];
   var alts = <String>[]; // image descriptions, in display order

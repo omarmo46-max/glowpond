@@ -16,6 +16,7 @@ import { MediaApi } from './media';
 import { SearchApi } from './search';
 import { BotsApi } from './bots';
 import { Admin, AdminApi } from './admin';
+import { CoauthorApi } from './coauthor';
 
 @Module({
   imports: [ThrottlerModule.forRoot({
@@ -23,7 +24,7 @@ import { Admin, AdminApi } from './admin';
     // With REDIS_URL the rate limits are shared between servers and survive restarts.
     storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
   })],
-  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi],
+  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, CoauthorApi],
   providers: [Db, Auth, Live, Admin, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 class App {}

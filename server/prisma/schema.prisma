@@ -118,6 +118,8 @@ model Post {
   alts      String[]  @default([])
   series    String    @default("")
   repostOf  String?
+  coauthorId String? // accepted co-author
+  inviteId   String? // waiting for an answer
   pollImages String[] @default([])
   followers PostFollow[]
   pond      Pond      @relation(fields: [pondId], references: [name])

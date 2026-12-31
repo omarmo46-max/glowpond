@@ -263,7 +263,12 @@ export class ContentApi {
       where: { id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
       select: { id: true, pondId: true, text: true, image: true, author: { select: { username: true } } },
     })).map((p) => [p.id, { id: p.id, pond: p.pondId, text: p.text, image: p.image, author: p.author.username }]));
-    return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, original: p.repostOf ? sources.get(p.repostOf) ?? null : null, // Sealed results never leave the server before the poll closes.
+    const partners = new Map((await this.db.user.findMany({
+      where: { id: { in: posts.flatMap((p) => p.coauthorId ? [p.coauthorId] : []) }, deleteAt: null, pausedAt: null },
+      select: { id: true, username: true },
+    })).map((u) => [u.id, u.username]));
+    // Pending invites are private, so inviteId never leaves the server.
+    return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, inviteId, coauthorId, ...p }) => ({ ...p, author, coauthor: partners.get(coauthorId ?? '') ?? null, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, original: p.repostOf ? sources.get(p.repostOf) ?? null : null, // Sealed results never leave the server before the poll closes.
       pollSealed: p.pollHidden && !!p.pollEndsAt && p.pollEndsAt > new Date(),
       counts: p.poll.map((_, i) => p.pollHidden && p.pollEndsAt && p.pollEndsAt > new Date() ? 0 : pollVotes.filter((v) => v.option === i || v.extra.includes(i)).length), voters: pollVotes.length,
       // Three or more reports lower a post in Hot and Rising until a moderator decides.

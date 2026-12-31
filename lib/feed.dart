@@ -21,6 +21,7 @@ import 'effects.dart';
 import 'extras.dart';
 import 'game.dart';
 import 'me.dart';
+import 'meme.dart';
 import 'links.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -227,6 +228,11 @@ class PostCard extends ConsumerWidget {
             GestureDetector(
                 onTap: () => _open(context, UserPage(post.author)),
                 child: NameTag(post.author, post.author == s.user ? s.nameFx : post.nameFx)),
+            if (post.coauthor != null)
+              Flexible(child: GestureDetector(
+                  onTap: () => _open(context, UserPage(post.coauthor!)),
+                  child: Text(' + ${post.coauthor}', overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700)))),
             if (post.userFlair != null)
               Flexible(child: Text('  ${post.userFlair}', overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: teal, fontSize: 13))),
@@ -1095,6 +1101,21 @@ class _ComposerState extends ConsumerState<Composer> {
                     });
                   }),
               child: Text(t(context, 'Add photo', 'أضف صورة'))),
+          if (online && images.length < 3) CupertinoButton(
+              onPressed: () => sync(context, () async {
+                    final bytes = await makeMeme(context);
+                    if (bytes == null) return;
+                    final name = await uploadBytes(bytes);
+                    if (!mounted) return;
+                    setState(() {
+                      if (image == null) {
+                        image = name;
+                      } else {
+                        images = [...images, name];
+                      }
+                    });
+                  }),
+              child: Text(t(context, 'Make a meme', 'اصنع ميم'))),
           if (online && video == null) CupertinoButton(
               onPressed: () => sync(context, () async {
                     final name = await uploadVideo();

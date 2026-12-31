@@ -8,6 +8,7 @@ import 'edit.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'motion.dart';
+import 'ponds.dart';
 import 'theme.dart';
 
 Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}) async {
@@ -25,6 +26,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (online && s.user != null && p.id != null)
       'follow': s.followedPosts.contains(p.id) ? t(context, 'Unfollow post', 'إلغاء متابعة المنشور') : t(context, 'Follow post', 'متابعة المنشور'),
     if (online && own && p.id != null && p.removed == null) 'archive': t(context, 'Archive post', 'أرشفة المنشور'),
+    if (online && own && p.id != null && p.removed == null && !p.shared) 'coauthor': t(context, 'Co-author', 'مشارك في الكتابة'),
     'hide': t(context, 'Hide post', 'إخفاء المنشور'),
     if (!own) 'block': '${t(context, 'Block', 'حظر')} ${p.author}',
     if (own && p.removed == null) 'delete': t(context, 'Delete post', 'حذف المنشور'),
@@ -71,6 +73,18 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
       if (context.mounted) toast(context, t(context, 'Archived. Find it in Explore.', 'اتأرشف. هتلاقيه في استكشاف.'));
       s.change(() => s.posts.remove(p));
       if (full && nav.canPop()) nav.pop();
+    });
+    return;
+  }
+  if (pick == 'coauthor') {
+    if (!context.mounted) return;
+    final name = await ask(context, t(context, 'Username to invite, empty to remove', 'اسم المستخدم المدعو، فارغ للإزالة'), p.coauthor ?? '');
+    if (name == null || !context.mounted) return;
+    await sync(context, () async {
+      await api('posts/${p.id}/coauthor', {'username': name.trim()});
+      // A new invite or a removal both clear the shown name until accepted.
+      s.change(() => p.coauthor = null);
+      if (context.mounted && name.trim().isNotEmpty) toast(context, t(context, 'Invite sent', 'تم إرسال الدعوة'));
     });
     return;
   }
