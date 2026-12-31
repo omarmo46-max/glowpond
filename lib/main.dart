@@ -22,6 +22,7 @@ import 'ponds.dart';
 import 'profile.dart';
 import 'bloop.dart';
 import 'chat.dart';
+import 'community.dart';
 import 'feed.dart';
 import 'loading.dart';
 import 'session.dart';
@@ -328,6 +329,11 @@ class Settings extends ConsumerWidget {
                 trailing: const CupertinoListTileChevron(),
                 onTap: () => Navigator.of(context, rootNavigator: true)
                     .push(CupertinoPageRoute<void>(builder: (_) => VerifyEmail(ref.read(storeProvider))))),
+            if (online) CupertinoListTile(
+                title: Text(t(context, 'Account and safety', 'الحساب والأمان')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true)
+                    .push(CupertinoPageRoute<void>(builder: (_) => AccountSafety(ref.read(storeProvider))))),
             if (online) CupertinoListTile(
                 title: Text(t(context, 'Change password', 'تغيير كلمة المرور')),
                 trailing: const CupertinoListTileChevron(),

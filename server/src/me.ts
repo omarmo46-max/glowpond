@@ -85,7 +85,7 @@ export class MeApi {
 
   @Post('muted')
   async mute(@Req() r: any, @Body() b: any) {
-    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod')) throw new BadRequestException();
+    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod' || k === 'post')) throw new BadRequestException();
     await this.db.user.update({ where: { id: r.userId }, data: { muted: [...new Set<string>(b.muted)] } });
     return { ok: true };
   }

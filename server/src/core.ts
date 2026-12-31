@@ -97,7 +97,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -228,4 +228,19 @@ export async function purgeMessages(db: Db) {
   // Reported messages stay until moderators have seen them.
   const held = (await db.messageReport.findMany({ select: { messageId: true } })).map((r) => r.messageId);
   await db.message.deleteMany({ where: { expiresAt: { lte: new Date() }, id: { notIn: held } } });
+}
+
+/** Kept in Post.removed while a moderator has not yet decided, so every public query already leaves it out. */
+export const PENDING = 'PENDING_APPROVAL';
+
+/** Tells people about a post that has just become visible. */
+export async function announce(db: Db, p: { pondId: string; authorId: string; text: string }) {
+  const mentioned = await notifyMentions(db, p.text, p.authorId);
+  await notifyKeywords(db, p.pondId, p.text, p.authorId, mentioned);
+  const author = await db.user.findUnique({ where: { id: p.authorId } });
+  if (!author) return;
+  const rows = await db.follow.findMany({ where: { followed: author.username, bell: true, followerId: { notIn: mentioned } }, take: 500 });
+  const blocked = new Set((await db.block.findMany({ where: { blockerId: p.authorId } })).map((b) => b.blocked));
+  const people = await db.user.findMany({ where: { id: { in: rows.map((x) => x.followerId) } }, select: { id: true, username: true } });
+  for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
 }

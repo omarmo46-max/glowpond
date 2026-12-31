@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'blocked.dart';
 import 'chat.dart';
+import 'community.dart';
 import 'feed.dart';
 import 'loading.dart';
 import 'me.dart';
@@ -157,6 +158,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                             s.change(() => r['following'] ? s.following.add(name) : s.following.remove(name));
                             await load();
                           })),
+                  if (s.following.contains(name)) PostBell(name),
                   CupertinoButton(
                       child: Text(t(context, 'Message', 'مراسلة')),
                       onPressed: () => sync(context, () async {

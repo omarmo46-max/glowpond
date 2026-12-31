@@ -39,6 +39,28 @@ export class UsersApi {
     return { ok: true };
   }
 
+  /** Notices for a followed person's new posts. */
+  @Post('users/:name/bell') @UseGuards(Auth)
+  async bell(@Req() r: any, @Param('name') name: string, @Body() b: any) {
+    const done = await this.db.follow.updateMany({ where: { followerId: r.userId, followed: name.toLowerCase() }, data: { bell: b.on === true } });
+    if (!done.count) throw new BadRequestException('Follow them first');
+    return { ok: true };
+  }
+
+  @Get('me/social') @UseGuards(Auth)
+  async social(@Req() r: any) {
+    const me = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    const bells = await this.db.follow.findMany({ where: { followerId: r.userId, bell: true } });
+    return { dmPolicy: me.dmPolicy, bells: bells.map((x) => x.followed) };
+  }
+
+  @Post('me/dm-policy') @UseGuards(Auth)
+  async dmPolicy(@Req() r: any, @Body() b: any) {
+    if (!['all', 'following', 'none'].includes(b.policy)) throw new BadRequestException();
+    await this.db.user.update({ where: { id: r.userId }, data: { dmPolicy: b.policy } });
+    return { ok: true };
+  }
+
   @Post('me/hide-follows') @UseGuards(Auth)
   async hideFollows(@Req() r: any, @Body() b: any) {
     await this.db.user.update({ where: { id: r.userId }, data: { hideFollows: b.hidden === true } });

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, str, words } from './core';
+import { Auth, Db, str, words, announce, PENDING } from './core';
 
 const ADMIN_REASON = 'Removed by admin';
 
@@ -29,6 +29,43 @@ export class ModApi {
     };
   }
 
+  /** Posts waiting for a moderator, oldest first. */
+  @Get('ponds/:pond/pending')
+  async pending(@Req() r: any, @Param('pond') name: string) {
+    await this.staff(r.userId, name);
+    const pond = await this.db.pond.findUniqueOrThrow({ where: { name } });
+    const rows = await this.db.post.findMany({ where: { pondId: name, removed: PENDING }, orderBy: { createdAt: 'asc' }, take: 50, include: { author: { select: { username: true } } } });
+    const sources = await this.db.post.findMany({ where: { id: { in: rows.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null }, select: { id: true, text: true } });
+    return { approval: pond.approval, posts: rows.map((p) => ({ id: p.id, author: p.author.username, text: p.text, link: p.link, poll: p.poll,
+      images: [...(p.image ? [p.image] : []), ...p.images, ...p.pollImages.filter(Boolean)], video: !!p.video,
+      shared: sources.find((s) => s.id === p.repostOf)?.text ?? null })) };
+  }
+
+  @Post('ponds/:pond/approval')
+  async approval(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
+    await this.staff(r.userId, name);
+    await this.db.pond.update({ where: { name }, data: { approval: b.on === true } });
+    return { ok: true };
+  }
+
+  @Post('posts/:id/decide')
+  async decide(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.db.post.findUnique({ where: { id } });
+    if (!p || p.removed !== PENDING) throw new NotFoundException('Already decided');
+    await this.staff(r.userId, p.pondId);
+    if (typeof b.approve !== 'boolean') throw new BadRequestException();
+    const reason = b.approve ? 'Post approved' : str(b.reason, 200);
+    if (reason === PENDING) throw new BadRequestException('Bad reason');
+    // A scheduled post keeps its time; others appear now.
+    const createdAt = p.createdAt > new Date() ? p.createdAt : new Date();
+    // Only the first of two moderators deciding at once wins.
+    const done = await this.db.post.updateMany({ where: { id, removed: PENDING }, data: b.approve ? { removed: null, createdAt } : { removed: reason } });
+    if (!done.count) throw new NotFoundException('Already decided');
+    await this.db.modAction.create({ data: { modId: r.userId, postId: id, reason } });
+    if (b.approve && createdAt <= new Date()) await announce(this.db, p);
+    return { ok: true };
+  }
+
   @Post('ponds/:pond/automod')
   async automod(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     await this.staff(r.userId, name);
@@ -40,13 +77,14 @@ export class ModApi {
   @Get('me/removed')
   async removed(@Req() r: any) {
     const posts = await this.db.post.findMany({ where: { authorId: r.userId, removed: { not: null } }, include: { appeal: true }, orderBy: { createdAt: 'desc' } });
-    return posts.map((p) => ({ id: p.id, pond: p.pondId, text: p.text, reason: p.removed, status: p.appeal?.status ?? null, canAppeal: !p.appeal && p.removed !== ADMIN_REASON }));
+    return posts.map((p) => ({ id: p.id, pond: p.pondId, text: p.text, reason: p.removed === PENDING ? 'Waiting for approval' : p.removed, status: p.appeal?.status ?? null, canAppeal: !p.appeal && p.removed !== ADMIN_REASON && p.removed !== PENDING }));
   }
 
   @Post('posts/:id/appeal')
   async appeal(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
     const p = await this.db.post.findUnique({ where: { id: postId }, include: { appeal: true } });
     if (!p || p.authorId !== r.userId || !p.removed) throw new NotFoundException();
+    if (p.removed === PENDING) throw new ForbiddenException('This post is still waiting for approval');
     if (p.removed === ADMIN_REASON) throw new ForbiddenException('Admin removals cannot be appealed here');
     if (p.appeal) throw new ConflictException('Already appealed');
     await this.db.appeal.create({ data: { postId, text: str(b.text, 500, 3) } });

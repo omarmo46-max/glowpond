@@ -32,6 +32,8 @@ model User {
   quietTo     Int?
   keywords    String[]  @default([])
   status      String    @default("")
+  renamedAt   DateTime?
+  dmPolicy    String    @default("all") // all, following, none
   resetCode    ResetCode?
   verified     Boolean @default(false)
   verifyCode   VerifyCode?
@@ -71,6 +73,7 @@ model Pond {
   hideScoreHours Int @default(0)
   minAge     Int     @default(13)
   restricted Boolean @default(false)
+  approval   Boolean @default(false) // member posts wait for a moderator
   requests   PostRequest[]
   blockedWords String[] @default([])
   members Membership[]
@@ -114,6 +117,7 @@ model Post {
   pollMulti  Boolean  @default(false)
   alts      String[]  @default([])
   series    String    @default("")
+  repostOf  String?
   pollImages String[] @default([])
   followers PostFollow[]
   pond      Pond      @relation(fields: [pondId], references: [name])
@@ -211,6 +215,7 @@ model MessageReport {
 model Follow {
   followerId String
   followed   String
+  bell       Boolean @default(false) // tell me when they post
   @@id([followerId, followed])
 }
 model Save {

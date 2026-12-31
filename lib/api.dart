@@ -321,6 +321,8 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
               score: p['score'] - (mine[p['id']] ?? 0),
               age: DateTime.now().difference(DateTime.parse(p['createdAt'])).inHours)
             ..id = p['id']
+            ..shared = p['repostOf'] != null
+            ..original = p['original']
             ..userFlair = p['userFlair']
             ..sticker = p['sticker']
             ..image = p['image']

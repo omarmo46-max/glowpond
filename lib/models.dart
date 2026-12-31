@@ -89,6 +89,8 @@ class Post {
   int voters = 0;
   final picking = <int>{}; // marked but not yet sent, in a multiple-choice poll
   String series = '';
+  bool shared = false; // a repost
+  Map? original; // the reposted post, null once it is gone
   var pollImages = <String>[];
   var alts = <String>[]; // image descriptions, in display order
   String altAt(int i) => i < alts.length ? alts[i] : '';

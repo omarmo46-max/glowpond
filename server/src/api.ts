@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str, announce, PENDING } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -259,7 +259,11 @@ export class ContentApi {
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true, extra: true } }, pond: { select: { hideScoreHours: true } }, _count: { select: { awards: true, reports: true } } },
     });
-    return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, // Sealed results never leave the server before the poll closes.
+    const sources = new Map((await this.db.post.findMany({
+      where: { id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
+      select: { id: true, pondId: true, text: true, image: true, author: { select: { username: true } } },
+    })).map((p) => [p.id, { id: p.id, pond: p.pondId, text: p.text, image: p.image, author: p.author.username }]));
+    return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, original: p.repostOf ? sources.get(p.repostOf) ?? null : null, // Sealed results never leave the server before the poll closes.
       pollSealed: p.pollHidden && !!p.pollEndsAt && p.pollEndsAt > new Date(),
       counts: p.poll.map((_, i) => p.pollHidden && p.pollEndsAt && p.pollEndsAt > new Date() ? 0 : pollVotes.filter((v) => v.option === i || v.extra.includes(i)).length), voters: pollVotes.length,
       // Three or more reports lower a post in Hot and Rising until a moderator decides.
@@ -288,14 +292,41 @@ export class ContentApi {
     const endsAt = options.length ? pollEnd(b.pollDays, at) : null;
     const pictures = pollPictures(b.pollImages, options.length, imageName);
     await this.check(pondId, text, series, ...options, ...alts);
-    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
+    const held = !!home?.approval && (await this.member(r.userId, pondId))?.role === 'MEMBER';
+    const made = await this.db.post.create({ data: { removed: held ? PENDING : null, pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
-    if (made.createdAt <= new Date()) {
-      const mentioned = await notifyMentions(this.db, text, r.userId);
-      await notifyKeywords(this.db, pondId, text, r.userId, mentioned);
-    }
-    return made;
+    if (!held && made.createdAt <= new Date()) await announce(this.db, made);
+    return { ...made, held };
+  }
+
+  /** Shares a visible post into a pond you joined, with an optional comment of your own. */
+  @Post('posts/:id/repost') @UseGuards(Auth)
+  async repost(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    let source = await this.post(id);
+    // A repost of a repost points at the first post.
+    if (source.repostOf) source = await this.post(source.repostOf);
+    const pondId = str(b.pond, 21, 3).toLowerCase();
+    const home = await this.db.pond.findUnique({ where: { name: pondId } });
+    if (!home) throw new NotFoundException('No such pond');
+    if (home.closed) throw new ForbiddenException('This pond is closed to new posts');
+    const m = await this.member(r.userId, pondId);
+    if (!m) throw new ForbiddenException('Join the pond first');
+    await this.confirmed(r.userId);
+    await this.oldEnoughFor(r.userId, pondId);
+    await this.oldEnoughFor(r.userId, source.pondId);
+    if (home.minGlow > 0 && (await glowOf(this.db, r.userId)) < home.minGlow) throw new ForbiddenException(`You need ${home.minGlow} Glow to post here`);
+    if (home.restricted && m.role === 'MEMBER' && !m.approved) throw new ForbiddenException('Only approved members post here');
+    // Content of an older-age pond is never copied into a younger one.
+    const from = await this.db.pond.findUnique({ where: { name: source.pondId } });
+    if ((from?.minAge ?? 13) > home.minAge) throw new ForbiddenException('This post cannot be shared to a pond for younger ages');
+    if (await this.db.post.count({ where: { authorId: r.userId, pondId, repostOf: source.id } })) throw new ConflictException('You already shared it there');
+    const text = str(b.text ?? '', 1000, 0).trim();
+    await this.check(pondId, text, source.text);
+    const held = home.approval && m.role === 'MEMBER';
+    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, repostOf: source.id, removed: held ? PENDING : null } });
+    if (!held) await announce(this.db, made);
+    return { id: made.id, held };
   }
 
   @Post('posts/:id/vote') @UseGuards(Auth)
@@ -483,7 +514,7 @@ export class ContentApi {
   @Post('posts/:id/delete') @UseGuards(Auth)
   async deletePost(@Req() r: any, @Param('id') id: string) {
     // A removed post stays, so its mod log and appeal keep their subject.
-    const gone = await this.db.post.deleteMany({ where: { id, authorId: r.userId, removed: null } });
+    const gone = await this.db.post.deleteMany({ where: { id, authorId: r.userId, OR: [{ removed: null }, { removed: PENDING }] } });
     if (!gone.count) throw new NotFoundException();
     return { ok: true };
   }
@@ -525,6 +556,7 @@ export class ContentApi {
     const m = await this.member(r.userId, p.pondId);
     if (!m || m.role === 'MEMBER') throw new ForbiddenException();
     const reason = str(b.reason, 200);
+    if (reason === PENDING) throw new BadRequestException('Bad reason');
     await this.db.$transaction([
       this.db.post.update({ where: { id: postId }, data: { removed: reason } }),
       this.db.modAction.create({ data: { modId: r.userId, postId, reason } }),

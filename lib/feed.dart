@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'smart.dart';
 import 'more.dart';
 import 'browse.dart';
+import 'community.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -261,6 +262,7 @@ class PostCard extends ConsumerWidget {
           if (post.image != null) PostImage(post.image!, alt: post.altAt(0)),
           if (post.video != null) PostVideo(post.video!, key: ValueKey(post.video)),
           if (post.sticker != null) Sticker(post.sticker!),
+          if (post.shared) SharedPost(post.original),
           Extras(post, s),
           Row(children: [
             button(CupertinoIcons.arrow_up_circle, 'Ripple Up',
@@ -303,6 +305,14 @@ class PostCard extends ConsumerWidget {
             }, post.awarded ? yellow : null),
             if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 26, height: 26, semanticLabel: 'Awards'),
             Text('${post.awards}'),
+            if (online && post.id != null && post.removed == null)
+              button(CupertinoIcons.repeat, t(context, 'Repost', 'إعادة نشر'), () {
+                if (s.user == null) {
+                  _open(context, const SignUp());
+                  return;
+                }
+                repost(context, s, post);
+              }),
             const Spacer(),
             button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
                 () {
@@ -944,6 +954,7 @@ class _ComposerState extends ConsumerState<Composer> {
                       post.pollSealed = hideResults;
                     }
                     var ok = !online;
+                    var held = false;
                     setState(() => sending = true);
                     await sync(context, () async {
                       await api('ponds/$pond/join', {});
@@ -953,6 +964,7 @@ class _ComposerState extends ConsumerState<Composer> {
                            'flair': post.flair, 'delayHours': delay, 'alts': post.alts,
                            'pollDays': post.poll.isEmpty ? 0 : pollDays, 'hideResults': hideResults, 'pollMulti': post.pollMulti, 'series': post.series, 'pollImages': post.pollImages});
                       post.id = r['id'];
+                      held = r['held'] == true;
                       ok = true;
                     });
                     if (!mounted) return;
@@ -962,7 +974,8 @@ class _ComposerState extends ConsumerState<Composer> {
                     if (draftId != null) await removeDraft(s.user, draftId!);
                     if (!context.mounted) return;
                     // A scheduled post appears in the feed when its time comes.
-                    if (delay == 0) s.change(() => s.posts.add(post));
+                    if (held) toast(context, t(context, 'Waiting for a moderator’s approval', 'في انتظار موافقة المشرف'));
+                    if (delay == 0 && !held) s.change(() => s.posts.add(post));
                     Navigator.pop(context);
                   },
             child: Text(t(context, 'Post', 'نشر')),

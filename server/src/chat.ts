@@ -227,6 +227,8 @@ export class ChatApi {
     adult.setFullYear(adult.getFullYear() - 18);
     const me = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
     if (other.birthDate > adult || me.birthDate > adult) throw new ForbiddenException('Direct messages are not available');
+    if (other.dmPolicy === 'none' || (other.dmPolicy === 'following' && !(await this.db.follow.count({ where: { followerId: other.id, followed: me.username } }))))
+      throw new ForbiddenException('This person does not accept new messages from you');
     const t = await this.db.dmThread.create({ data: { fromId: r.userId, toId: other.id } });
     return { id: t.id };
   }

@@ -66,6 +66,40 @@ export class AccountApi {
     return { ok: true };
   }
 
+  /** Ends every other session; this one gets a fresh token. */
+  @Post('signout-others')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async signOutOthers(@Req() r: any) {
+    const next = await this.db.user.update({ where: { id: r.userId }, data: { tokenVersion: { increment: 1 } } });
+    return session(next.id, next.tokenVersion);
+  }
+
+  /** Once every 30 days. Follows and blocks are stored by name, so they move with it. */
+  @Post('username')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async username(@Req() r: any, @Body() b: any) {
+    const username = str(b.username, 20, 3).toLowerCase();
+    if (!/^[a-z0-9_]+$/.test(username)) throw new BadRequestException('3-20 letters, numbers or _');
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (username === u.username) return { username };
+    const next = u.renamedAt ? new Date(u.renamedAt.getTime() + 30 * 86400000) : null;
+    if (next && next > new Date()) throw new BadRequestException(`You can change it again on ${next.toISOString().slice(0, 10)}`);
+    try {
+      await this.db.$transaction([
+        this.db.user.update({ where: { id: u.id }, data: { username, renamedAt: new Date() } }),
+        // Rows left behind by an earlier, deleted owner of the new name must not pass to this person.
+        this.db.follow.deleteMany({ where: { followed: username } }),
+        this.db.block.deleteMany({ where: { blocked: username } }),
+        this.db.follow.updateMany({ where: { followed: u.username }, data: { followed: username } }),
+        this.db.block.updateMany({ where: { blocked: u.username }, data: { blocked: username } }),
+      ]);
+    } catch (e: any) {
+      if (e.code === 'P2002') throw new BadRequestException('This name is taken');
+      throw e;
+    }
+    return { username };
+  }
+
   /** Changing the password signs out every other device. */
   @Post('password')
   @Throttle({ default: { limit: 5, ttl: 60000 } })

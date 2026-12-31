@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'community.dart';
 import 'profile.dart';
 import 'theme.dart';
 
@@ -124,6 +125,8 @@ class _HubState extends State<PondHub> {
               if (i['staff'] == true)
                 section(t(context, 'Moderators only', 'للمشرفين فقط'), [
                   text('${i['modNotes']}'.isEmpty ? t(context, 'No notes.', 'لا توجد ملاحظات.') : i['modNotes']),
+                  button(t(context, 'Approval queue', 'طابور الموافقة'),
+                      () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ApprovalQueue(widget.pond)))),
                   button(t(context, 'Edit notes', 'تعديل الملاحظات'), () => edit('modNotes', t(context, 'Notes', 'ملاحظات'), i['modNotes'])),
                   button(t(context, 'Edit FAQ', 'تعديل الأسئلة الشائعة'), () => edit('faq', 'FAQ', i['faq'])),
                   button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
