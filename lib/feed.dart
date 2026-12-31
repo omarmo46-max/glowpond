@@ -143,7 +143,7 @@ class PostCard extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         onPressed: () {
           Haptics.selectionClick();
-          play(ref, label == 'Free award' ? 'award' : 'drop');
+          play(ref, label == 'Free award' ? 'award' : s.tapSound);
           f();
         },
         // The chosen action pops with a small spring.

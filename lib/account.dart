@@ -226,6 +226,31 @@ class _SearchState extends ConsumerState<Search> {
               ask();
               setState(() {});
             }),
+        // Commas separate the stored list, so they are not saved.
+        if (q.length >= 2 && !ref.watch(storeProvider).searches.contains(q.replaceAll(',', ' ')))
+          CupertinoButton(
+              onPressed: () {
+                final s = ref.read(storeProvider);
+                s.change(() => s.searches.add(q.replaceAll(',', ' ')));
+              },
+              child: Text(t(context, 'Save this search', 'احفظ هذا البحث'))),
+        if (q.isEmpty)
+          for (final words in ref.watch(storeProvider).searches)
+            CupertinoListTile(
+                title: Text(words),
+                leading: const Icon(CupertinoIcons.bookmark),
+                onTap: () {
+                  box.text = q = words;
+                  ask();
+                  setState(() {});
+                },
+                trailing: CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: () {
+                      final s = ref.read(storeProvider);
+                      s.change(() => s.searches.remove(words));
+                    },
+                    child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
         if (q.isEmpty && recent.isNotEmpty)
           Wrap(children: [
             for (final words in recent)

@@ -110,6 +110,8 @@ class Store extends ChangeNotifier {
   final favs = <String>{};
   final muted = <String>{}; // words
   final mutedPonds = <String>{};
+  final searches = <String>{}; // saved search words
+  String get tapSound => flags.contains('tap:bloop') ? 'bloop' : 'drop';
   final read = <String>{}; // ids of opened posts
   final flags = <String>{}; // 'hideRead', 'sort:N'
   int get feedSort => int.tryParse(flags.firstWhere((f) => f.startsWith('sort:'), orElse: () => 'sort:0').substring(5)) ?? 0;

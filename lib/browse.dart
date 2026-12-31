@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'extras_pages.dart';
+import 'api.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -135,6 +136,7 @@ class Explore extends ConsumerWidget {
         section(t(context, 'Discover', 'اكتشف'), [
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
+          if (s.user != null) link(t(context, 'My posts', 'منشوراتي'), const MyPosts()),
           link(t(context, 'Post templates', 'قوالب المنشورات'), const Templates()),
           link(t(context, 'Missions and badges', 'المهام والشارات'), const Achievements()),
           if (posts.isNotEmpty)
@@ -165,6 +167,70 @@ class Explore extends ConsumerWidget {
           }.entries)
             CupertinoListTile(title: Text(e.key), additionalInfo: Text('${e.value}')),
         ]),
+      ])),
+    );
+  }
+}
+
+/// Pick several of your own posts and delete them together.
+class MyPosts extends ConsumerStatefulWidget {
+  const MyPosts({super.key});
+  @override
+  ConsumerState<MyPosts> createState() => _MyPostsState();
+}
+
+class _MyPostsState extends ConsumerState<MyPosts> {
+  final picked = <Post>{};
+  var busy = false;
+
+  Future<void> remove() async {
+    final yes = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (d) => CupertinoAlertDialog(
+              title: Text(t(d, 'Delete ${picked.length} posts?', 'حذف ${picked.length} من المنشورات؟')),
+              content: Text(t(d, 'Their comments go with them.', 'ستُحذف تعليقاتها معها.')),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(
+                    isDestructiveAction: true, onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Delete', 'حذف'))),
+              ],
+            ));
+    if (yes != true || !mounted) return;
+    setState(() => busy = true);
+    final s = ref.read(storeProvider);
+    // One at a time: a failure stops here and keeps the rest selected.
+    await sync(context, () async {
+      for (final p in picked.toList()) {
+        if (online && p.id != null) await api('posts/${p.id}/delete', {});
+        picked.remove(p);
+        s.change(() => s.posts.remove(p));
+      }
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(storeProvider);
+    final mine = s.posts.where((p) => s.user != null && p.author == s.user && p.removed == null).toList();
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(
+        middle: Text(t(context, 'My posts', 'منشوراتي')),
+        trailing: picked.isEmpty
+            ? null
+            : CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: busy ? null : remove,
+                child: Text(t(context, 'Delete (${picked.length})', 'حذف (${picked.length})'))),
+      ),
+      child: SafeArea(child: ListView(children: [
+        if (mine.isEmpty) _empty(t(context, 'You have no posts loaded.', 'لا توجد منشورات لك محمّلة.')),
+        for (final p in mine)
+          CupertinoListTile(
+              title: Text(p.text, maxLines: 2),
+              subtitle: Text('p/${p.pond}'),
+              leading: Icon(picked.contains(p) ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle),
+              onTap: busy ? null : () => setState(() => picked.contains(p) ? picked.remove(p) : picked.add(p))),
       ])),
     );
   }

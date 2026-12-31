@@ -253,6 +253,18 @@ class Settings extends ConsumerWidget {
                 onTap: () => Navigator.of(context, rootNavigator: true)
                     .push(CupertinoPageRoute<void>(builder: (_) => e.value))),
           row(t(context, 'Sounds', 'الأصوات'), soundProvider),
+          if (ref.watch(soundProvider))
+            CupertinoListTile(
+                title: Text(t(context, 'Tap sound', 'صوت الضغط')),
+                trailing: CupertinoSlidingSegmentedControl<String>(
+                  groupValue: ref.watch(storeProvider).tapSound,
+                  onValueChanged: (v) {
+                    final s = ref.read(storeProvider);
+                    s.change(() => v == 'bloop' ? s.flags.add('tap:bloop') : s.flags.remove('tap:bloop'));
+                    play(ref, v!);
+                  },
+                  children: {'drop': Text(t(context, 'Drop', 'قطرة')), 'bloop': const Text('Bloop')},
+                )),
           CupertinoListTile(
               title: const Text('Ponds'),
               trailing: const CupertinoListTileChevron(),
