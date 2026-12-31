@@ -17,7 +17,10 @@ jobs:
         run: |
           set -o pipefail
           flutter test 2>&1 | tee out.txt || { echo "::error::$(grep -iE 'error|warning|expected|fail' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
-      - run: flutter build apk --debug
+      - name: build
+        run: |
+          set -o pipefail
+          flutter build apk --debug 2>&1 | tee out.txt || { echo "::error::$(grep -A12 -E 'went wrong|^e:|Error:' out.txt | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: {name: glowpond-apk, path: build/app/outputs/flutter-apk/app-debug.apk}
   server:
