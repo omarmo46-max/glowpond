@@ -21,6 +21,7 @@ import 'account.dart';
 import 'accounts.dart';
 import 'gifts.dart';
 import 'admin.dart';
+import 'admin_ads.dart';
 import 'api.dart';
 import 'blocked.dart';
 import 'info.dart';
@@ -273,6 +274,9 @@ class Settings extends ConsumerWidget {
               ])),
           row(t(context, 'Animations', 'الحركات'), motionProvider),
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
+          if (online && ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                title: Text(t(context, 'Send a complaint', 'ابعت شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
           CupertinoListTile(
               title: Text(t(context, 'Show fresh posts in Hot', 'إظهار المنشورات الجديدة في الرائج')),

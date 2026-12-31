@@ -16,7 +16,7 @@ import { ModApi } from './mod';
 import { MediaApi } from './media';
 import { SearchApi } from './search';
 import { BotsApi } from './bots';
-import { Admin, AdminApi, ErrorApi } from './admin';
+import { Admin, AdminApi, ErrorApi, PublicAdminApi } from './admin';
 import { CoauthorApi } from './coauthor';
 import { GiftApi } from './gifts';
 import { DevicesApi } from './devices';
@@ -29,7 +29,7 @@ import { ContestApi } from './contests';
     // With REDIS_URL the rate limits are shared between servers and survive restarts.
     storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
   })],
-  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, LinkedApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi, ErrorApi],
+  controllers: [AuthApi, ContentApi, ChatApi, MediaApi, AdminApi, AccountApi, PondApi, MeApi, UsersApi, ModApi, SearchApi, TotpApi, BotsApi, LinkedApi, CoauthorApi, DevicesApi, GiftApi, GroupApi, ContestApi, ErrorApi, PublicAdminApi],
   providers: [Db, Auth, Live, Admin, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 class App {}

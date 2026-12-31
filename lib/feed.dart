@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'ads.dart';
 import 'smart.dart';
 import 'more.dart';
 import 'browse.dart';
@@ -151,7 +152,10 @@ class _FeedState extends ConsumerState<Feed> {
                       },
                       child: Text(t(context, 'Try again', 'حاول مرة أخرى'))),
               ])),
-            for (final p in posts) Appear(p, key: ValueKey<Object>(p.id ?? p), child: Press(child: PostCard(p))),
+            for (final (i, p) in posts.indexed) ...[
+              if (i == 4) const AdSlot('feed', key: ValueKey('feed-ad')),
+              Appear(p, key: ValueKey<Object>(p.id ?? p), child: Press(child: PostCard(p))),
+            ],
             if (s.cursor != null)
               CupertinoButton(
                   onPressed: s.loadingMore ? null : () => sync(context, () => loadMore(s)),
@@ -740,6 +744,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                 Text(t(context, 'No comments yet. Start the ripple.', 'لا توجد تعليقات بعد. ابدأ أنت الموجة.'),
                     textAlign: TextAlign.center),
               ])),
+            const AdSlot('post'),
             if (widget.post.comments.length >= 5)
               Padding(
                   padding: const EdgeInsets.only(top: 12),

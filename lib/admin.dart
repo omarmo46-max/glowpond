@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'admin_ads.dart';
 import 'api.dart';
 import 'theme.dart';
 
@@ -12,7 +13,7 @@ class _AdminPageState extends State<AdminPage> {
   var tab = 'reports', query = '';
   dynamic data;
 
-  static const paths = {'reports': 'admin/reports', 'stats': 'admin/stats', 'users': 'admin/users', 'ponds': 'admin/ponds', 'errors': 'admin/errors'};
+  static const paths = {'ads': 'admin/ads', 'complaints': 'admin/complaints', 'log': 'admin/log', 'reports': 'admin/reports', 'stats': 'admin/stats', 'users': 'admin/users', 'ponds': 'admin/ponds', 'errors': 'admin/errors'};
 
   Future<void> load() => sync(context, () async {
         final asked = tab;
@@ -58,12 +59,21 @@ class _AdminPageState extends State<AdminPage> {
         'posts': t(context, 'Posts', 'المنشورات'),
         'comments': t(context, 'Comments', 'التعليقات'),
         'ponds': t(context, 'Ponds', 'البرك'),
+        'back7': t(context, 'Returned, joined last week %', 'رجعوا ممن انضموا الأسبوع الماضي %'),
+        'back30': t(context, 'Returned after a month %', 'رجعوا بعد شهر %'),
       };
       return [group([for (final e in names.entries) CupertinoListTile(title: Text(e.value), additionalInfo: Text('${d[e.key]}'))])];
     }
     final list = d as List;
-    if (list.isEmpty) return empty;
     return [
+      if (tab == 'ads')
+        CupertinoButton(
+            onPressed: () async {
+              await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const AdForm()));
+              if (mounted) await load();
+            },
+            child: Text(t(context, 'New ad', 'إعلان جديد'))),
+      if (list.isEmpty) ...empty,
       for (final i in list)
         group(switch (tab) {
           'users' => [
@@ -82,6 +92,17 @@ class _AdminPageState extends State<AdminPage> {
                       i['closed'] ? t(context, 'Reopen', 'فتح') : t(context, 'Close', 'إغلاق'),
                       () => confirm('p/${i['name']}?', 'admin/pond', {'name': i['name'], 'closed': !i['closed']}))),
             ],
+          'ads' => [
+              CupertinoListTile(
+                  title: Text(i['text'], maxLines: 2),
+                  subtitle: Text('${i['placement']} · ${i['clicks']} ${t(context, 'clicks', 'ضغطة')} · ${'${i['expiresAt']}'.substring(0, 10)}'),
+                  trailing: button(t(context, 'Delete', 'حذف'), () => confirm(t(context, 'Delete this ad?', 'حذف الإعلان؟'), 'admin/ads/${i['id']}/delete', {}))),
+            ],
+          'complaints' => [
+              CupertinoListTile(title: Text(i['text'], maxLines: 8), subtitle: Text(i['username'])),
+              CupertinoListTile(title: Text(t(context, 'Mark as handled', 'تم التعامل معها')), onTap: () => act('admin/complaints/${i['id']}/done', {})),
+            ],
+          'log' => [CupertinoListTile(title: Text('${i['admin']} · ${i['action']}'), subtitle: Text('${i['target']} · ${i['createdAt']}', maxLines: 2))],
           'errors' => [
               CupertinoListTile(title: Text(i['message'], maxLines: 3), subtitle: Text('${i['platform']} · ${i['createdAt']}')),
               Padding(padding: const EdgeInsets.all(12), child: Text(i['stack'], maxLines: 8, style: const TextStyle(fontSize: 11))),
@@ -99,25 +120,29 @@ class _AdminPageState extends State<AdminPage> {
   Widget build(BuildContext context) => CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Admin', 'الإدارة'))),
         child: SafeArea(child: ListView(children: [
-          Padding(
-              padding: const EdgeInsets.all(8),
-              child: CupertinoSlidingSegmentedControl<String>(
-                groupValue: tab,
-                onValueChanged: (v) {
-                  setState(() {
-                    tab = v!;
-                    data = null;
-                  });
-                  load();
-                },
-                children: {
-                  'reports': Text(t(context, 'Reports', 'بلاغات')),
-                  'stats': Text(t(context, 'Stats', 'أرقام')),
-                  'users': Text(t(context, 'Users', 'أعضاء')),
-                  'ponds': Text(t(context, 'Ponds', 'برك')),
-                  'errors': Text(t(context, 'Errors', 'أعطال')),
-                },
-              )),
+          SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final e in {
+                  'reports': t(context, 'Reports', 'بلاغات'),
+                  'complaints': t(context, 'Complaints', 'شكاوى'),
+                  'users': t(context, 'Users', 'أعضاء'),
+                  'ponds': t(context, 'Ponds', 'برك'),
+                  'ads': t(context, 'Ads', 'إعلانات'),
+                  'stats': t(context, 'Stats', 'أرقام'),
+                  'errors': t(context, 'Errors', 'أعطال'),
+                  'log': t(context, 'Log', 'السجل'),
+                }.entries)
+                  CupertinoButton(
+                      onPressed: () {
+                        setState(() {
+                          tab = e.key;
+                          data = null;
+                        });
+                        load();
+                      },
+                      child: Text(e.value, style: TextStyle(fontWeight: tab == e.key ? FontWeight.w800 : FontWeight.w400))),
+              ])),
           if (tab == 'users')
             Padding(
                 padding: const EdgeInsets.all(8),
