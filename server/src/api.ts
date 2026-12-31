@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, link, publishAt, poll, session, sticker, str } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -166,6 +166,13 @@ export class ContentApi {
     if (!u.verified) throw new ForbiddenException('Verify your email first (Settings)');
   }
 
+  private async oldEnoughFor(userId: string, pondId: string) {
+    const min = (await this.db.pond.findUnique({ where: { name: pondId } }))?.minAge ?? 13;
+    if (min <= 13) return;
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!oldEnough(u.birthDate, min)) throw new ForbiddenException(`This pond is for ages ${min} and up`);
+  }
+
   private async post(id: string) {
     const p = await this.db.post.findUnique({ where: { id } });
     if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
@@ -199,6 +206,7 @@ export class ContentApi {
   async join(@Req() r: any, @Param('pond') pondId: string) {
     if (!(await this.db.pond.findUnique({ where: { name: pondId } }))) throw new NotFoundException();
     await this.member(r.userId, pondId);
+    await this.oldEnoughFor(r.userId, pondId);
     return this.db.membership.upsert({ where: { userId_pondId: { userId: r.userId, pondId } }, create: { userId: r.userId, pondId }, update: {} });
   }
 
@@ -208,7 +216,7 @@ export class ContentApi {
     const follows = await this.db.follow.findMany({ where: { followerId: u.id } });
     const blocks = await this.db.block.findMany({ where: { blockerId: u.id } });
     const hidden = await this.db.hidden.findMany({ where: { userId: u.id } });
-    return { hidden: hidden.map((x) => x.postId), followedPosts: (await this.db.postFollow.findMany({ where: { userId: u.id } })).map((x) => x.postId), verified: u.verified, admin: (process.env.ADMIN_IDS ?? '').split(',').includes(u.id), blocked: blocks.map((x) => x.blocked), commentVotes: Object.fromEntries(u.commentVotes.map((v) => [v.commentId, v.value])), following: follows.map((f) => f.followed), username: u.username, nameFx: u.nameFx, frame: u.frame, glow: await glowOf(this.db, u.id), avatar: u.avatar, photo: u.photo, choices: Object.fromEntries(u.pollVotes.map((x) => [x.postId, x.option])), saved: u.saves.map((x) => x.postId), awarded: u.awards.map((x) => x.postId), ponds: u.memberships.filter((m) => !m.banned).map((m) => m.pondId),
+    return { hidden: hidden.map((x) => x.postId), moreChoices: Object.fromEntries(u.pollVotes.filter((x) => x.extra.length).map((x) => [x.postId, x.extra])), followedPosts: (await this.db.postFollow.findMany({ where: { userId: u.id } })).map((x) => x.postId), verified: u.verified, admin: (process.env.ADMIN_IDS ?? '').split(',').includes(u.id), blocked: blocks.map((x) => x.blocked), commentVotes: Object.fromEntries(u.commentVotes.map((v) => [v.commentId, v.value])), following: follows.map((f) => f.followed), username: u.username, nameFx: u.nameFx, frame: u.frame, glow: await glowOf(this.db, u.id), avatar: u.avatar, photo: u.photo, choices: Object.fromEntries(u.pollVotes.map((x) => [x.postId, x.option])), saved: u.saves.map((x) => x.postId), awarded: u.awards.map((x) => x.postId), ponds: u.memberships.filter((m) => !m.banned).map((m) => m.pondId),
       votes: Object.fromEntries(u.votes.map((v) => [v.postId, v.value])) };
   }
 
@@ -249,11 +257,16 @@ export class ContentApi {
       where: { id, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
         author: { deleteAt: null, pausedAt: null, username: author ? String(author) : undefined } },
       orderBy: { createdAt: 'desc' }, take: 50,
-      include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true } }, _count: { select: { awards: true } } },
+      include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true, extra: true } }, pond: { select: { hideScoreHours: true } }, _count: { select: { awards: true, reports: true } } },
     });
-    return posts.map(({ votes, pollVotes, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, // Sealed results never leave the server before the poll closes.
+    return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, ...p }) => ({ ...p, author, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, // Sealed results never leave the server before the poll closes.
       pollSealed: p.pollHidden && !!p.pollEndsAt && p.pollEndsAt > new Date(),
-      counts: p.poll.map((_, i) => p.pollHidden && p.pollEndsAt && p.pollEndsAt > new Date() ? 0 : pollVotes.filter((v) => v.option === i).length), score: votes.reduce((s, v) => s + v.value, 0) }));
+      counts: p.poll.map((_, i) => p.pollHidden && p.pollEndsAt && p.pollEndsAt > new Date() ? 0 : pollVotes.filter((v) => v.option === i || v.extra.includes(i)).length), voters: pollVotes.length,
+      // Three or more reports lower a post in Hot and Rising until a moderator decides.
+      flagged: p._count.reports >= 3,
+      scoreHidden: scoreHidden(p.createdAt, home.hideScoreHours),
+      score: scoreHidden(p.createdAt, home.hideScoreHours) ? 0 : votes.reduce((s, v) => s + v.value, 0),
+      _count: { awards: p._count.awards } }));
   }
 
   @Post('ponds/:pond/posts') @UseGuards(Auth)
@@ -263,14 +276,18 @@ export class ContentApi {
     if (need > 0 && (await glowOf(this.db, r.userId)) < need) throw new ForbiddenException(`You need ${need} Glow to post here`);
     if (!(await this.member(r.userId, pondId))) throw new ForbiddenException('Join the pond first');
     await this.confirmed(r.userId);
+    await this.oldEnoughFor(r.userId, pondId);
     const text = str(b.text, 10000);
     const options = poll(b.poll), alts = altTexts(b.alts), at = publishAt(b.delayHours);
     const endsAt = options.length ? pollEnd(b.pollDays, at) : null;
     await this.check(pondId, text, ...options, ...alts);
-    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, alts, flair: flair(b.flair), createdAt: at,
+    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
-    if (made.createdAt <= new Date()) await notifyMentions(this.db, text, r.userId);
+    if (made.createdAt <= new Date()) {
+      const mentioned = await notifyMentions(this.db, text, r.userId);
+      await notifyKeywords(this.db, pondId, text, r.userId, mentioned);
+    }
     return made;
   }
 
@@ -287,11 +304,11 @@ export class ContentApi {
   async choose(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
     const p = await this.post(postId);
     await this.member(r.userId, p.pondId);
-    if (!Number.isInteger(b.option) || b.option < 0 || b.option >= p.poll.length) throw new BadRequestException('Bad option');
+    const [first, ...extra] = pollChoices(b.options ?? b.option, p.poll.length, p.pollMulti);
     if (p.pollEndsAt && p.pollEndsAt <= new Date()) throw new ForbiddenException('This poll has closed');
     const key = { userId: r.userId, postId };
     // One vote per person; it cannot be changed.
-    await this.db.pollVote.upsert({ where: { userId_postId: key }, create: { ...key, option: b.option }, update: {} });
+    await this.db.pollVote.upsert({ where: { userId_postId: key }, create: { ...key, option: first, extra }, update: {} });
     return { ok: true };
   }
 
@@ -330,9 +347,11 @@ export class ContentApi {
   @Get('posts/:id/comments')
   async comments(@Param('id') postId: string) {
     const post = await this.post(postId);
+    const hideHours = (await this.db.pond.findUnique({ where: { name: post.pondId } }))?.hideScoreHours ?? 0;
     const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true, role: true, banned: true } } } }, votes: { select: { value: true } } } });
     return rows.map(({ votes, author: { memberships, ...author }, ...c }) => ({ ...c, author, userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null,
-      isMod: memberships.some((m) => m.pondId === post.pondId && !m.banned && m.role !== 'MEMBER'), score: post.commentMode === 'contest' ? 0 : votes.reduce((s, v) => s + v.value, 0),
+      isMod: memberships.some((m) => m.pondId === post.pondId && !m.banned && m.role !== 'MEMBER'), scoreHidden: scoreHidden(c.createdAt, hideHours),
+      score: post.commentMode === 'contest' || scoreHidden(c.createdAt, hideHours) ? 0 : votes.reduce((s, v) => s + v.value, 0),
       // A deleted comment keeps its place so the replies under it stay readable.
       ...(c.deleted ? { text: '', effects: [], sticker: null, video: null, image: null, userFlair: null, isMod: false, author: { username: '[deleted]', avatar: [], photo: null, nameFx: null, frame: 0 } } : {}) }));
   }
@@ -343,6 +362,7 @@ export class ContentApi {
     const p = await this.post(postId);
     await this.member(r.userId, p.pondId);
     await this.confirmed(r.userId);
+    await this.oldEnoughFor(r.userId, p.pondId);
     const parentId = b.parentId ? String(b.parentId) : null;
     if (parentId && !(await this.db.comment.findFirst({ where: { id: parentId, postId } }))) throw new BadRequestException();
     const parent = parentId ? await this.db.comment.findUnique({ where: { id: parentId } }) : null;

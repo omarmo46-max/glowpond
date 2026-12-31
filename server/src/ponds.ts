@@ -65,13 +65,15 @@ export class PondApi {
     const glow = new Map<string, number>();
     for (const p of posts) glow.set(p.author.username, (glow.get(p.author.username) ?? 0) + p.votes.reduce((s, v) => s + v.value, 0));
     const top = [...glow].filter(([, g]) => g > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([username, g]) => ({ username, glow: g }));
-    return { faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
+    return { hideScoreHours: pond.hideScoreHours, minAge: pond.minAge, faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
   }
 
   @Post('ponds/:pond/hub') @UseGuards(Auth)
   async saveHub(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     await this.staff(r.userId, name);
-    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null } = {};
+    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null; hideScoreHours?: number; minAge?: number } = {};
+    if ([0, 1, 6, 24].includes(b.hideScoreHours)) data.hideScoreHours = b.hideScoreHours;
+    if ([13, 16, 18].includes(b.minAge)) data.minAge = b.minAge;
     if (b.faq !== undefined) data.faq = str(b.faq, 2000, 0);
     if (b.modNotes !== undefined) data.modNotes = str(b.modNotes, 2000, 0);
     if (Number.isInteger(b.minGlow) && b.minGlow >= 0 && b.minGlow <= 100000) data.minGlow = b.minGlow;

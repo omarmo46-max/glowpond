@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, avatar, glowOf, style } from './core';
+import { Auth, Db, avatar, glowOf, style, words } from './core';
 import { imageName } from './media';
 
 @Controller('me')
@@ -63,12 +63,29 @@ export class MeApi {
   async notices(@Req() r: any) {
     const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
     const items = await this.db.notice.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, take: 50 });
-    return { muted: u.muted, items: items.map((n) => ({ kind: n.kind, actor: n.actor })) };
+    return { muted: u.muted, keywords: u.keywords, quietFrom: u.quietFrom, quietTo: u.quietTo, items: items.map((n) => ({ kind: n.kind, actor: n.actor })) };
+  }
+
+  @Post('keywords')
+  async keywords(@Req() r: any, @Body() b: any) {
+    const list = words(b.keywords);
+    if (list.length > 20) throw new BadRequestException('At most 20 keywords');
+    await this.db.user.update({ where: { id: r.userId }, data: { keywords: list } });
+    return { keywords: list };
+  }
+
+  @Post('quiet-hours')
+  async quiet(@Req() r: any, @Body() b: any) {
+    const ok = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 1440;
+    const off = b.from == null && b.to == null;
+    if (!off && !(ok(b.from) && ok(b.to) && b.from !== b.to)) throw new BadRequestException('Bad hours');
+    await this.db.user.update({ where: { id: r.userId }, data: { quietFrom: off ? null : b.from, quietTo: off ? null : b.to } });
+    return { ok: true };
   }
 
   @Post('muted')
   async mute(@Req() r: any, @Body() b: any) {
-    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow')) throw new BadRequestException();
+    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword')) throw new BadRequestException();
     await this.db.user.update({ where: { id: r.userId }, data: { muted: [...new Set<string>(b.muted)] } });
     return { ok: true };
   }

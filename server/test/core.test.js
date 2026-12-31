@@ -76,3 +76,19 @@ test('poll length, descriptions and search dates are validated', () => {
   assert.throws(() => dateRange('2026-02-02', '2026-01-01'));
   assert.ok(dateRange(undefined, '2999-01-01').lte <= new Date());
 });
+
+test('quiet hours, hidden scores, age, choices and keywords', () => {
+  const c = require('../dist/core');
+  const at = (t) => new Date(`2026-01-01T${t}:00Z`);
+  assert.equal(c.inQuietHours(1320, 480, at('23:00')), true);
+  assert.equal(c.inQuietHours(1320, 480, at('12:00')), false);
+  assert.equal(c.inQuietHours(null, null, at('12:00')), false);
+  assert.equal(c.scoreHidden(at('11:30'), 1, at('12:00')), true);
+  assert.equal(c.scoreHidden(at('11:30'), 0, at('12:00')), false);
+  assert.equal(c.oldEnough(new Date('2010-01-02'), 16, at('12:00')), false);
+  assert.deepEqual(c.pollChoices([0, 2], 3, true), [0, 2]);
+  assert.throws(() => c.pollChoices([0, 2], 3, false));
+  assert.throws(() => c.pollChoices([1, 1], 3, true));
+  assert.equal(c.hasKeyword(['frog'], 'A FROG, again'), true);
+  assert.equal(c.hasKeyword(['frog'], 'frogs'), false);
+});

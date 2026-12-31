@@ -53,3 +53,15 @@ List<T> giveNewAChance<T>(List<T> posts, bool Function(T) isFresh) {
   }
   return out..addAll(fresh.skip(f));
 }
+
+/// Avoids two posts of the same type in a row when a different one is close behind.
+List<T> spreadTypes<T>(List<T> posts, String Function(T) type) {
+  final left = [...posts], out = <T>[];
+  while (left.isNotEmpty) {
+    var i = out.isEmpty ? 0 : left.indexWhere((p) => type(p) != type(out.last));
+    // Look only a few places ahead, so the chosen order still matters.
+    if (i < 0 || i > 4) i = 0;
+    out.add(left.removeAt(i));
+  }
+  return out;
+}

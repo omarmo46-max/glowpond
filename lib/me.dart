@@ -15,6 +15,58 @@ class Inbox extends StatefulWidget {
 class _InboxState extends State<Inbox> {
   List notices = [], scheduled = [];
   var muted = <String>{};
+  int? quietFrom, quietTo; // UTC minutes
+  final keywords = TextEditingController();
+  var keywordsSaved = false;
+
+  @override
+  void dispose() {
+    keywords.dispose();
+    super.dispose();
+  }
+
+  static String clock(int utc) {
+    final local = (utc + DateTime.now().timeZoneOffset.inMinutes) % 1440;
+    return '${(local ~/ 60).toString().padLeft(2, '0')}:${(local % 60).toString().padLeft(2, '0')}';
+  }
+
+  Future<int?> pickTime(String title, int initial) async {
+    var chosen = DateTime(2026, 1, 1, initial ~/ 60, initial % 60);
+    final ok = await showCupertinoModalPopup<bool>(
+        context: context,
+        builder: (c) => Container(
+              height: 300,
+              color: CupertinoTheme.of(c).scaffoldBackgroundColor,
+              child: SafeArea(top: false, child: Column(children: [
+                CupertinoButton(onPressed: () => Navigator.pop(c, true), child: Text('$title ✓')),
+                Expanded(child: CupertinoDatePicker(
+                    mode: CupertinoDatePickerMode.time,
+                    use24hFormat: true,
+                    initialDateTime: chosen,
+                    onDateTimeChanged: (d) => chosen = d)),
+              ])),
+            ));
+    if (ok != true) return null;
+    return (chosen.hour * 60 + chosen.minute - DateTime.now().timeZoneOffset.inMinutes) % 1440;
+  }
+
+  Future<void> setQuiet(int? from, int? to) => sync(context, () async {
+        await api('me/quiet-hours', {'from': from, 'to': to});
+        if (mounted) {
+          setState(() {
+            quietFrom = from;
+            quietTo = to;
+          });
+        }
+      });
+
+  Future<void> chooseQuiet() async {
+    final from = await pickTime(t(context, 'Quiet from', 'الهدوء من'), 22 * 60);
+    if (from == null || !mounted) return;
+    final to = await pickTime(t(context, 'Quiet until', 'الهدوء حتى'), 8 * 60);
+    if (to == null || !mounted || from == to) return;
+    await setQuiet(from, to);
+  }
 
   Future<void> load() => sync(context, () async {
         final n = await api('me/notices');
@@ -24,6 +76,9 @@ class _InboxState extends State<Inbox> {
           notices = n['items'];
           muted = Set<String>.from(n['muted']);
           scheduled = p;
+          quietFrom = n['quietFrom'];
+          quietTo = n['quietTo'];
+          keywords.text = List<String>.from(n['keywords'] ?? []).join('، ');
         });
       });
 
@@ -35,12 +90,35 @@ class _InboxState extends State<Inbox> {
 
   @override
   Widget build(BuildContext context) {
-    final kinds = {'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك'), 'follow': t(context, 'Followed posts', 'منشورات تتابعها')};
+    final kinds = {'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك'), 'follow': t(context, 'Followed posts', 'منشورات تتابعها'), 'keyword': t(context, 'Keywords', 'كلمات مفتاحية')};
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Inbox', 'الوارد'))),
       child: SafeArea(child: ListView(children: [
         CupertinoButton(
             onPressed: () => pauseNotices(context), child: Text(t(context, 'Pause notifications', 'إيقاف الإشعارات مؤقتاً'))),
+        CupertinoListTile(
+            title: Text(t(context, 'Daily quiet hours', 'ساعات الهدوء اليومية')),
+            subtitle: Text(quietFrom == null ? t(context, 'Off', 'متوقفة') : '${clock(quietFrom!)} → ${clock(quietTo!)}'),
+            trailing: quietFrom == null
+                ? const CupertinoListTileChevron()
+                : CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: () => setQuiet(null, null),
+                    child: Text(t(context, 'Turn off', 'إيقاف'))),
+            onTap: chooseQuiet),
+        Padding(
+            padding: const EdgeInsets.all(16),
+            child: CupertinoTextField(
+                controller: keywords,
+                onChanged: (_) => setState(() => keywordsSaved = false),
+                placeholder: t(context, 'Tell me about these words (comma between)', 'نبهني للكلمات دي (بينها فاصلة)'))),
+        CupertinoButton(
+            onPressed: () => sync(context, () async {
+                  final list = keywords.text.split(RegExp('[,،]')).map((w) => w.trim()).where((w) => w.isNotEmpty).toList();
+                  await api('me/keywords', {'keywords': list});
+                  if (mounted) setState(() => keywordsSaved = true);
+                }),
+            child: Text(keywordsSaved ? t(context, 'Saved ✓', 'تم الحفظ ✓') : t(context, 'Save keywords', 'حفظ الكلمات'))),
         for (final k in kinds.entries)
           CupertinoListTile(
               title: Text(k.value),

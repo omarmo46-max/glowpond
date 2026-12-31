@@ -31,6 +31,7 @@ Future<void> signOut(Store s) async {
     s.hidden.clear();
     s.hiddenIds.clear();
     s.followedPosts.clear();
+    s.moreChoices.clear();
   });
 }
 
@@ -111,6 +112,7 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
   var avatar = <int>[];
   String? photo, nameFx;
   var followed = <String>[];
+  var more = <String, List<int>>{};
   var frame = 0, glow = 0;
   if (await _vault.read(key: 'token') != null) {
     try {
@@ -123,6 +125,7 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
       blocked = List<String>.from(me['blocked']);
       hiddenIds = List<String>.from(me['hidden'] ?? []);
       followed = List<String>.from(me['followedPosts'] ?? []);
+      more = {for (final e in (me['moreChoices'] as Map? ?? {}).entries) '${e.key}': List<int>.from(e.value)};
       mine = Map<String, int>.from(me['votes']);
       saved = List<String>.from(me['saved']);
       choices = Map<String, int>.from(me['choices']);
@@ -153,6 +156,9 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
     s.followedPosts
       ..clear()
       ..addAll(followed);
+    s.moreChoices
+      ..clear()
+      ..addAll(more);
     s.avatar = avatar;
     s.photo = photo;
     s.nameFx = _fx(nameFx);
@@ -187,6 +193,7 @@ Future<void> loadComments(Store s, Post post) async {
       ..userFlair = r['userFlair']
       ..isMod = r['isMod'] == true
       ..vote = mine[r['id']] ?? 0
+      ..scoreHidden = r['scoreHidden'] == true
       ..score = r['score'] - (mine[r['id']] ?? 0)
       ..at = DateTime.parse(r['createdAt'])
       ..sticker = r['sticker']
@@ -327,7 +334,11 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..at = DateTime.parse(p['createdAt'])
             ..pollEndsAt = DateTime.tryParse(p['pollEndsAt'] ?? '')
             ..pollSealed = p['pollSealed'] == true
-            ..alts = List<String>.from(p['alts'] ?? []);
+            ..alts = List<String>.from(p['alts'] ?? [])
+            ..scoreHidden = p['scoreHidden'] == true
+            ..flagged = p['flagged'] == true
+            ..pollMulti = p['pollMulti'] == true
+            ..voters = p['voters'] ?? 0;
 
 /// Adds one author's posts to the store so votes and saves work on them.
 Future<void> loadAuthor(Store s, String name) async {

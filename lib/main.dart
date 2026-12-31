@@ -255,6 +255,14 @@ class Settings extends ConsumerWidget {
                     final s = ref.read(storeProvider);
                     s.change(() => on ? s.flags.add('variety') : s.flags.remove('variety'));
                   })),
+          CupertinoListTile(
+              title: Text(t(context, 'Mix post types in the feed', 'تنويع أنواع المنشورات')),
+              trailing: CupertinoSwitch(
+                  value: ref.watch(storeProvider).flags.contains('mixTypes'),
+                  onChanged: (on) {
+                    final s = ref.read(storeProvider);
+                    s.change(() => on ? s.flags.add('mixTypes') : s.flags.remove('mixTypes'));
+                  })),
           row(t(context, 'Compact feed', 'مسافات مضغوطة'), compactProvider),
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),

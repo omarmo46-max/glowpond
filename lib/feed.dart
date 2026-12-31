@@ -33,6 +33,16 @@ import 'theme.dart';
 void _open(BuildContext c, Widget page) =>
     Navigator.of(c, rootNavigator: true).push(CupertinoPageRoute(builder: (_) => page));
 
+String postType(Post p) => p.video != null
+    ? 'video'
+    : p.poll.isNotEmpty
+        ? 'poll'
+        : p.image != null || p.images.isNotEmpty
+            ? 'photo'
+            : p.link != null
+                ? 'link'
+                : 'text';
+
 class Feed extends ConsumerStatefulWidget {
   const Feed({super.key});
   @override
@@ -54,6 +64,12 @@ class _FeedState extends ConsumerState<Feed> {
           });
     if (sort == 0 && s.flags.contains('freshChance')) {
       final mixed = giveNewAChance<Post>(posts, (p) => p.age < 6 && p.total <= 1);
+      posts
+        ..clear()
+        ..addAll(mixed);
+    }
+    if (s.flags.contains('mixTypes')) {
+      final mixed = spreadTypes<Post>(posts, postType);
       posts
         ..clear()
         ..addAll(mixed);
@@ -255,7 +271,7 @@ class PostCard extends ConsumerWidget {
                 duration: Duration(milliseconds: still(context) ? 0 : 250),
                 transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(
                     position: Tween(begin: const Offset(0, .6), end: Offset.zero).animate(a), child: child)),
-                child: Text('${post.total}', key: ValueKey(post.total)))),
+                child: Text(post.scoreHidden ? '•' : '${post.total}', key: ValueKey(post.total)))),
             button(CupertinoIcons.arrow_down_circle, 'Ripple Down',
                 () {
               if (online && s.user == null) {
@@ -645,7 +661,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                 if (!folded.contains(c) && !c.deleted)
                   Row(children: [
                     arrow(c, 1, CupertinoIcons.arrow_up_circle, 'Ripple Up', yellow),
-                    Ripple(c.vote, child: Text(contest ? '•' : '${c.total}')),
+                    Ripple(c.vote, child: Text(contest || c.scoreHidden ? '•' : '${c.total}')),
                     arrow(c, -1, CupertinoIcons.arrow_down_circle, 'Ripple Down', violet),
                     CupertinoButton(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -805,6 +821,7 @@ class _ComposerState extends ConsumerState<Composer> {
   var images = <String>[];
   var pollDays = 0;
   var hideResults = false;
+  var pollMulti = false;
   final altInputs = <String, TextEditingController>{};
   TextEditingController altFor(String name) => altInputs.putIfAbsent(name, TextEditingController.new);
   List<String> get pictures => [if (image != null) image!, ...images];
@@ -815,7 +832,7 @@ class _ComposerState extends ConsumerState<Composer> {
     final id = draftId ??= DateTime.now().millisecondsSinceEpoch;
     await putDraft(ref.read(storeProvider).user, Draft(id: id, pond: pond, text: input.text, spans: spans,
         sticker: sticker, flair: flair, link: linkInput.text, poll: pollInput.text, delay: delay,
-        image: image, images: images, video: video, ai: ai, pollDays: pollDays, hideResults: hideResults,
+        image: image, images: images, video: video, ai: ai, pollDays: pollDays, hideResults: hideResults, pollMulti: pollMulti,
         alts: {for (final n in pictures) n: altFor(n).text}));
     if (mounted) setState(() => savedNote = true);
   }
@@ -840,6 +857,7 @@ class _ComposerState extends ConsumerState<Composer> {
       images = [...d.images];
       pollDays = d.pollDays;
       hideResults = d.hideResults;
+      pollMulti = d.pollMulti;
       for (final e in d.alts.entries) {
         altFor(e.key).text = e.value;
       }
@@ -903,6 +921,7 @@ class _ComposerState extends ConsumerState<Composer> {
                     post.counts = List.filled(post.poll.length, 0);
                     post.alts = [for (final n in pictures) altFor(n).text.trim()];
                     post.at = DateTime.now();
+                    post.pollMulti = pollMulti && post.poll.isNotEmpty;
                     if (post.poll.isNotEmpty && pollDays > 0) {
                       post.pollEndsAt = DateTime.now().add(Duration(hours: delay, days: pollDays));
                       post.pollSealed = hideResults;
@@ -915,7 +934,7 @@ class _ComposerState extends ConsumerState<Composer> {
                           {'text': post.text, 'effects': spansJson(post.fx), 'sticker': post.sticker, 'image': post.image, 'video': post.video, 'ai': post.ai,
                            'images': post.images, 'link': post.link, 'poll': post.poll,
                            'flair': post.flair, 'delayHours': delay, 'alts': post.alts,
-                           'pollDays': post.poll.isEmpty ? 0 : pollDays, 'hideResults': hideResults});
+                           'pollDays': post.poll.isEmpty ? 0 : pollDays, 'hideResults': hideResults, 'pollMulti': post.pollMulti});
                       post.id = r['id'];
                       ok = true;
                     });
@@ -982,6 +1001,10 @@ class _ComposerState extends ConsumerState<Composer> {
           CupertinoTextField(controller: pollInput, maxLines: 4,
               placeholder: t(context, 'Poll: one option per line (optional)', 'استطلاع: اختيار في كل سطر (اختياري)'), onChanged: (_) => setState(() {})),
           if (pollInput.text.trim().isNotEmpty) ...[
+            Row(children: [
+              Expanded(child: Text(t(context, 'Allow several choices', 'السماح بأكثر من اختيار'))),
+              CupertinoSwitch(value: pollMulti, onChanged: (v) => setState(() => pollMulti = v)),
+            ]),
             Padding(padding: const EdgeInsets.all(8), child: Text(t(context, 'Poll length', 'مدة الاستطلاع'))),
             CupertinoSlidingSegmentedControl<int>(
               groupValue: pollDays,

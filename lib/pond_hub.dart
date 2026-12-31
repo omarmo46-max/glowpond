@@ -57,6 +57,20 @@ class _HubState extends State<PondHub> {
     await save({key: key == 'minGlow' ? int.tryParse(value) ?? 0 : value});
   }
 
+  Future<void> pickNumber(String key, String title, Map<int, String> options) async {
+    final value = await showCupertinoModalPopup<int>(
+        context: context,
+        builder: (c) => CupertinoActionSheet(
+              title: Text(title),
+              actions: [
+                for (final e in options.entries)
+                  CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, e.key), child: Text(e.value)),
+              ],
+              cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+            ));
+    if (value != null && mounted) await save({key: value});
+  }
+
   Future<void> addEvent() async {
     final title = await _ask(context, t(context, 'Event name, empty to remove', 'اسم الحدث، فارغ للإزالة'));
     if (title == null || !mounted) return;
@@ -80,6 +94,8 @@ class _HubState extends State<PondHub> {
       child: SafeArea(child: i == null
           ? const Center(child: CupertinoActivityIndicator())
           : ListView(children: [
+              if ((i['minAge'] ?? 13) > 13)
+                text(t(context, 'Ages ${i['minAge']} and up can join and write here.', 'الانضمام والكتابة هنا من سن ${i['minAge']} فما فوق.')),
               if (left.isNotEmpty)
                 section(t(context, 'Next event', 'الحدث القادم'), [text('${i['eventTitle']}\n⏳ $left')]),
               section(t(context, 'FAQ', 'أسئلة شائعة'), [
@@ -102,6 +118,13 @@ class _HubState extends State<PondHub> {
                   button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
                       () => edit('minGlow', t(context, 'Minimum Glow', 'أقل Glow'), '${i['minGlow']}')),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
+                  button('${t(context, 'Hide new scores', 'إخفاء الأصوات الجديدة')}: ${i['hideScoreHours']}h',
+                      () => pickNumber('hideScoreHours', t(context, 'Hide scores for', 'إخفاء الأصوات لمدة'), {
+                            0: t(context, 'Off', 'إيقاف'), 1: t(context, '1 hour', 'ساعة'),
+                            6: t(context, '6 hours', '6 ساعات'), 24: t(context, '1 day', 'يوم'),
+                          })),
+                  button('${t(context, 'Minimum age', 'أقل سن')}: ${i['minAge']}',
+                      () => pickNumber('minAge', t(context, 'Minimum age', 'أقل سن'), {13: '13+', 16: '16+', 18: '18+'})),
                 ]),
             ])),
     );

@@ -47,7 +47,7 @@ class Comment {
   final String author;
   String text;
   List<Span> fx;
-  bool edited = false;
+  bool edited = false, scoreHidden = false;
   int score = 0, vote = 0;
   String? userFlair;
   Fx? nameFx;
@@ -85,11 +85,16 @@ class Post {
   final comments = <Comment>[];
   DateTime? at, pollEndsAt;
   bool pollSealed = false; // results are withheld until the poll closes
+  bool scoreHidden = false, flagged = false, pollMulti = false;
+  int voters = 0;
+  final picking = <int>{}; // marked but not yet sent, in a multiple-choice poll
   var alts = <String>[]; // image descriptions, in display order
   String altAt(int i) => i < alts.length ? alts[i] : '';
   int get total => score + vote;
-  double get rising => age < 24 ? total / (age + 1) : -1;
-  double get hot => total / ((age + 2) * (age + 2));
+  // A hidden score ranks as neutral; a much reported post ranks much lower.
+  double get weight => scoreHidden ? 1 : (flagged && total > 0 ? total * .2 : total.toDouble());
+  double get rising => age < 24 ? weight / (age + 1) : -1;
+  double get hot => weight / ((age + 2) * (age + 2));
 }
 
 class Store extends ChangeNotifier {
@@ -99,6 +104,7 @@ class Store extends ChangeNotifier {
   /// Date of the oldest post of the last feed page; null when there are no more.
   String? cursor;
   final followedPosts = <String>{};
+  final moreChoices = <String, List<int>>{};
   int get colorTheme => int.tryParse(flags.firstWhere((f) => f.startsWith('theme:'), orElse: () => 'theme:0').substring(6)) ?? 0;
   set colorTheme(int v) => flags
     ..removeWhere((f) => f.startsWith('theme:'))

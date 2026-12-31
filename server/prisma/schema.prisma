@@ -25,6 +25,9 @@ model User {
   tokenVersion Int     @default(0)
   hideFollows Boolean @default(false)
   quietUntil  DateTime?
+  quietFrom   Int? // minutes after midnight, UTC
+  quietTo     Int?
+  keywords    String[]  @default([])
   status      String    @default("")
   resetCode    ResetCode?
   verified     Boolean @default(false)
@@ -61,6 +64,8 @@ model Pond {
   minGlow    Int       @default(0)
   eventTitle String    @default("")
   eventAt    DateTime?
+  hideScoreHours Int @default(0)
+  minAge     Int     @default(13)
   blockedWords String[] @default([])
   members Membership[]
   posts   Post[]
@@ -99,6 +104,7 @@ model Post {
   archivedAt DateTime?
   pollEndsAt DateTime?
   pollHidden Boolean  @default(false)
+  pollMulti  Boolean  @default(false)
   alts      String[]  @default([])
   followers PostFollow[]
   pond      Pond      @relation(fields: [pondId], references: [name])
@@ -212,6 +218,7 @@ model PollVote {
   userId String
   postId String
   option Int
+  extra  Int[] @default([]) // more choices of a multiple-choice poll
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
   @@id([userId, postId])

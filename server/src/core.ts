@@ -97,7 +97,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -105,7 +105,7 @@ export async function notify(db: Db, userId: string, actorId: string, kind: 'rep
   ]);
   // Nobody hears from a person they blocked.
   if (to && from && (await db.block.count({ where: { blockerId: userId, blocked: from.username } }))) return;
-  if (to && from && !to.muted.includes(kind) && !(to.quietUntil && to.quietUntil > new Date())) await db.notice.create({ data: { userId, kind, actor: from.username } });
+  if (to && from && !to.muted.includes(kind) && !(to.quietUntil && to.quietUntil > new Date()) && !inQuietHours(to.quietFrom, to.quietTo)) await db.notice.create({ data: { userId, kind, actor: from.username } });
 }
 
 /** Lowercase words only, without Arabic vowel marks or tatweel. */
@@ -178,4 +178,38 @@ export function dateRange(from: unknown, to: unknown, now = new Date()) {
   const gte = read(from), end = read(to);
   if (gte && end && gte > end) throw new BadRequestException('The start date is after the end date');
   return { gte, lte: end && end < now ? end : now };
+}
+
+/** True inside a daily window given in UTC minutes; the window may pass midnight. */
+export function inQuietHours(from: number | null, to: number | null, now = new Date()) {
+  if (from == null || to == null || from === to) return false;
+  const m = now.getUTCHours() * 60 + now.getUTCMinutes();
+  return from < to ? m >= from && m < to : m >= from || m < to;
+}
+
+export function scoreHidden(createdAt: Date, hours: number, now = new Date()) {
+  return now.getTime() - createdAt.getTime() < hours * 3600000;
+}
+
+export function oldEnough(birthDate: Date, age: number, now = new Date()) {
+  const limit = new Date(now);
+  limit.setFullYear(limit.getFullYear() - age);
+  return birthDate <= limit;
+}
+
+/** The choices of one vote: at least one, no repeats, more than one only if allowed. */
+export function pollChoices(v: unknown, count: number, multi: boolean): number[] {
+  const list = Array.isArray(v) ? v : [v];
+  if (!list.length || (!multi && list.length > 1) || new Set(list).size !== list.length
+      || !list.every((n) => Number.isInteger(n) && n >= 0 && n < count)) throw new BadRequestException('Bad option');
+  return list as number[];
+}
+
+/** Which keyword lists match a text, by whole words. */
+export const hasKeyword = (keywords: string[], text: string) => keywords.some((w) => plain(text).includes(` ${w} `));
+
+export async function notifyKeywords(db: Db, pondId: string, text: string, actorId: string, skip: string[]) {
+  const people = await db.user.findMany({ where: { id: { notIn: [actorId, ...skip] }, keywords: { isEmpty: false },
+    deleteAt: null, pausedAt: null, memberships: { some: { pondId, banned: false } } }, select: { id: true, keywords: true }, take: 1000 });
+  for (const u of people) if (hasKeyword(u.keywords, text)) await notify(db, u.id, actorId, 'keyword');
 }
