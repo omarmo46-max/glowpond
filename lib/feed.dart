@@ -490,6 +490,8 @@ class _PostPageState extends ConsumerState<PostPage> {
                 CupertinoActionSheetAction(
                     onPressed: () => Navigator.pop(m, 'reply'), child: Text(t(m, 'Reply', 'رد'))),
                 CupertinoActionSheetAction(
+                    onPressed: () => Navigator.pop(m, 'quote'), child: Text(t(m, 'Quote', 'اقتباس'))),
+                CupertinoActionSheetAction(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: c.text));
                       Navigator.pop(m);
@@ -514,6 +516,14 @@ class _PostPageState extends ConsumerState<PostPage> {
                   onPressed: () => Navigator.pop(m), child: Text(t(m, 'Cancel', 'إلغاء'))),
             ));
     if (!mounted || pick == null) return;
+    if (pick == 'quote') {
+      final line = c.text.replaceAll('\n', ' ').characters;
+      final quote = '«${line.take(80)}${line.length > 80 ? '…' : ''}» ';
+      setState(() => replyTo = c);
+      input.text = '$quote${input.text}';
+      typed(input.text);
+      return;
+    }
     if (pick == 'reply') setState(() => replyTo = c);
     if (pick == 'edit') await edit(c);
     if (pick == 'report') await sync(context, () => api('comments/${c.id}/report', {'reason': 'abuse'}));

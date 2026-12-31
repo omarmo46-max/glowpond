@@ -10,6 +10,12 @@ void main() {
     expect(topPosts([low, high, old], 24), [high, low]);
   });
 
+  test('hashtags are counted once per post and ignore links', () {
+    final a = Post('cats', 'a', '#Cats #cats x.com/#top');
+    final b = Post('cats', 'b', 'قطط #cats #قطط');
+    expect(trendingTags([a, b]).map((e) => '${e.key}:${e.value}'), ['cats:2', 'قطط:1']);
+  });
+
   test('comment search finds a match inside replies', () {
     final root = Comment('a', 'hello')..replies.add(Comment('mossy', 'Frogs rule'));
     expect(commentMatches(root, 'frogs'), isTrue);
