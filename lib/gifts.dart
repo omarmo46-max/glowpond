@@ -19,6 +19,18 @@ const _names = {
 Widget _art(String id, double size) => Image.asset('assets/art/gifts/$id.webp',
     width: size, height: size, semanticLabel: _names[id]?.$1, errorBuilder: (c, e, s) => Text('🎁', style: TextStyle(fontSize: size * .6)));
 
+/// A soft glow behind a gift, warmer for rarer ones.
+Widget _plate(int need, Widget child) {
+  final color = need >= 1000 ? const Color(0xFFFFC53D) : need >= 200 ? pink : need >= 50 ? violet : teal;
+  return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: RadialGradient(colors: [color.withValues(alpha: .34), color.withValues(alpha: .08)]),
+          border: Border.all(color: color.withValues(alpha: .35))),
+      child: child);
+}
+
 String _label(BuildContext c, String id) => t(c, _names[id]?.$1 ?? id, _names[id]?.$2 ?? id);
 
 /// A gentle float for gifts on display. Still when the system asks for less motion.
@@ -257,13 +269,13 @@ class _GiftsPageState extends State<GiftsPage> {
               ? Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
               : shown.isEmpty
                   ? Center(child: Text(t(context, 'No gifts yet', 'لسه مفيش هدايا')))
-                  : GridView.extent(maxCrossAxisExtent: 130, padding: const EdgeInsets.all(12), childAspectRatio: .8, children: [
+                  : GridView.extent(maxCrossAxisExtent: 130, padding: const EdgeInsets.all(12), childAspectRatio: .72, children: [
                       for (final g in shown)
                         CupertinoButton(
                           padding: const EdgeInsets.all(4),
                           onPressed: !sending || g['locked'] || busy ? null : () => send(g['id']),
                           child: Column(children: [
-                            Opacity(opacity: sending && g['locked'] ? .35 : 1, child: _art(g['id'], 72)),
+                            Opacity(opacity: sending && g['locked'] ? .35 : 1, child: _plate(g['need'], _art(g['id'], 72))),
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
                                 sending && g['locked']
