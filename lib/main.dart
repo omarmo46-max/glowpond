@@ -5,6 +5,7 @@ import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
+import 'password.dart';
 import 'extras_pages.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -238,6 +239,7 @@ class Settings extends ConsumerWidget {
                     builder: (_) => UserPage(ref.read(storeProvider).user!)))),
           for (final e in {
             t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
+            if (online && ref.watch(storeProvider).user != null) t(context, 'Change password', 'تغيير كلمة المرور'): const ChangePassword(),
             t(context, 'Blocked and muted', 'المحظورون والمكتومون'): const BlockedUsers(),
             t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
             t(context, 'Explore', 'استكشاف'): const Explore(),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
+import 'blocked.dart';
 import 'bloop.dart';
 import 'loading.dart';
 import 'links.dart';
@@ -348,6 +349,8 @@ class _RoomState extends ConsumerState<Room> {
                   });
                 }
               }, danger: true),
+            if (!mine)
+              item('${t(c, 'Block', 'حظر')} ${m.$1}', () => setBlocked(context, ref.read(storeProvider), m.$1, true), danger: true),
             if (!mine && m.$3 != null)
               item(t(c, 'Report message', 'الإبلاغ عن الرسالة'),
                   () => sync(context, () => api('messages/${m.$3}/report', {})), danger: true),
@@ -395,7 +398,8 @@ class _RoomState extends ConsumerState<Room> {
         Expanded(child: messages.isEmpty
             ? const Center(child: Bloop(mood: Mood.sleepy))
             : ListView(reverse: true, padding: const EdgeInsets.all(12), children: [
-                for (final m in messages.where((m) => find == null || m.$2.toLowerCase().contains(find!)))
+                for (final m in messages.where((m) =>
+                    !ref.watch(storeProvider).blocked.contains(m.$1) && (find == null || m.$2.toLowerCase().contains(find!))))
                   Align(
                     alignment: m.$1 == me ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                     child: GestureDetector(

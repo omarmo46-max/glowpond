@@ -400,6 +400,18 @@ export class ContentApi {
     return { ok: true };
   }
 
+  /** Moderators keep up to 3 posts at the top of their pond. */
+  @Post('posts/:id/pin') @UseGuards(Auth)
+  async pin(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.post(id);
+    const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: p.pondId } } });
+    if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException('Moderators only');
+    if (b.pinned === true && (await this.db.post.count({ where: { pondId: p.pondId, pinned: true, removed: null, id: { not: id } } })) >= 3)
+      throw new BadRequestException('A pond can pin 3 posts');
+    await this.db.post.update({ where: { id }, data: { pinned: b.pinned === true } });
+    return { ok: true };
+  }
+
   /** Authors delete their own post. Its comments, votes and reports go with it. */
   @Post('posts/:id/delete') @UseGuards(Auth)
   async deletePost(@Req() r: any, @Param('id') id: string) {

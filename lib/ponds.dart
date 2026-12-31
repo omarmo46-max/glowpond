@@ -106,8 +106,24 @@ class PondPage extends ConsumerWidget {
                   await reload(s);
                 });
               }),
-        for (final p in s.visible.where((p) => p.pond == name)) ...[
+        // Pinned posts come first.
+        for (final p in [
+          ...s.visible.where((p) => p.pond == name && p.pinned),
+          ...s.visible.where((p) => p.pond == name && !p.pinned),
+        ]) ...[
+          if (p.pinned)
+            Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(t(context, '📌 Pinned', '📌 مثبّت'), style: const TextStyle(fontWeight: FontWeight.w700))),
           PostCard(p, key: ObjectKey(p)),
+          if (online && s.user != null && s.joined.contains(name))
+            CupertinoButton(
+                child: Text(p.pinned ? t(context, 'Unpin (mods)', 'إلغاء التثبيت (للمشرفين)') : t(context, 'Pin (mods)', 'تثبيت (للمشرفين)')),
+                onPressed: () => sync(context, () async {
+                      final on = !p.pinned;
+                      await api('posts/${p.id}/pin', {'pinned': on});
+                      s.change(() => p.pinned = on);
+                    })),
           if (online && s.user != null && s.joined.contains(name))
             CupertinoButton(
                 child: Text(t(context, 'Remove (mods)', 'إزالة (للمشرفين)')),

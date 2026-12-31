@@ -294,6 +294,7 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..flair = p['flair']
             ..commentMode = p['commentMode']
             ..locked = p['locked'] == true
+            ..pinned = p['pinned'] == true
             ..avatar = List<int>.from(p['author']['avatar'])
             ..photo = p['author']['photo']
             ..nameFx = _fx(p['author']['nameFx'])
@@ -358,5 +359,11 @@ Future<Post> fetchPost(Store s, String id) async {
 /// The server ends every other session and returns a new token for this one.
 Future<void> changePassword(String current, String next) async {
   final r = await api('account/password', {'current': current, 'next': next});
+  await _vault.write(key: 'token', value: r['token']);
+}
+
+/// Keeps this device signed in with the new token.
+Future<void> changePassword(String current, String password) async {
+  final r = await api('account/password', {'current': current, 'password': password});
   await _vault.write(key: 'token', value: r['token']);
 }

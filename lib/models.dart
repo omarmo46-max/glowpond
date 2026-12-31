@@ -63,7 +63,7 @@ class Comment {
 class Post {
   Post(this.pond, this.author, this.text, {this.fx = const [], this.score = 1, this.age = 0});
   final String pond, author;
-  bool locked = false;
+  bool locked = false, pinned = false;
   String? commentMode; // null, 'qa' or 'contest'
   String text;
   List<Span> fx;
