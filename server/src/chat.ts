@@ -78,9 +78,10 @@ export class ChatApi {
     await this.access(r.userId, room);
     const rows = await this.db.message.findMany({
       where: { room }, orderBy: { createdAt: 'desc' }, take: 100,
-      include: { author: { select: { username: true } } },
+      include: { author: { select: { username: true } }, reactions: true },
     });
-    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt }));
+    return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt,
+      reactions: m.reactions.map((x) => x.emoji) }));
   }
 
   @Post('chat/:room')
@@ -101,6 +102,22 @@ export class ChatApi {
     const quote = to ? `${to.author.username}: ${to.text}`.slice(0, 120) : '';
     await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000), quote } });
     this.live.push(ids, room);
+    return { ok: true };
+  }
+
+  /** One reaction per person; sending the same one again takes it back. */
+  @Post('messages/:id/react')
+  async react(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const m = await this.db.message.findUnique({ where: { id } });
+    if (!m) throw new NotFoundException();
+    const { ids } = await this.access(r.userId, m.room);
+    const emoji = str(b.emoji, 8);
+    if (!['❤️', '😂', '👍', '🔥', '😮', '😢'].includes(emoji)) throw new ForbiddenException('Unknown reaction');
+    const key = { messageId: id, userId: r.userId };
+    const old = await this.db.messageReaction.findUnique({ where: { messageId_userId: key } });
+    if (old?.emoji === emoji) await this.db.messageReaction.delete({ where: { messageId_userId: key } });
+    else await this.db.messageReaction.upsert({ where: { messageId_userId: key }, create: { ...key, emoji }, update: { emoji } });
+    this.live.push(ids, m.room);
     return { ok: true };
   }
 

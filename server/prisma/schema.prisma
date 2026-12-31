@@ -140,10 +140,19 @@ model Message {
   authorId  String
   text      String
   quote     String   @default("")
+  reactions MessageReaction[]
   createdAt DateTime @default(now())
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   @@index([room, createdAt])
 }
+model MessageReaction {
+  messageId String
+  userId    String
+  emoji     String
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId])
+}
+
 model DmThread {
   id       String  @id @default(cuid())
   fromId   String

@@ -88,8 +88,8 @@ class Room extends ConsumerStatefulWidget {
 
 class _RoomState extends ConsumerState<Room> {
   final input = TextEditingController();
-  var messages = <(String, String, String?, String, String)>[]; // author, text, id, quote, time; newest first
-  (String, String, String?, String, String)? replying;
+  var messages = <(String, String, String?, String, String, String)>[]; // author, text, id, quote, time, reactions; newest first
+  (String, String, String?, String, String, String)? replying;
   WebSocket? socket;
   String? typist;
   Timer? hide, retry;
@@ -134,8 +134,30 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> load() => sync(context, () async {
         final r = await api('chat/${widget.room}') as List;
-        if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'], m['quote'] ?? '', clock(m['at']))]);
+        if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'], m['quote'] ?? '', clock(m['at']), summary(m['reactions']))]);
       });
+
+  /// "❤️ 2  🔥" from the list the server sends.
+  String summary(dynamic list) {
+    final count = <String, int>{};
+    for (final e in (list as List? ?? const [])) {
+      count['$e'] = (count['$e'] ?? 0) + 1;
+    }
+    return count.entries.map((e) => e.value > 1 ? '${e.key} ${e.value}' : e.key).join('  ');
+  }
+
+  void react((String, String, String?, String, String, String) m, String emoji) {
+    if (m.$3 != null) {
+      sync(context, () async {
+        await api('messages/${m.$3}/react', {'emoji': emoji});
+        await load();
+      });
+      return;
+    }
+    final i = messages.indexOf(m);
+    if (i < 0) return;
+    setState(() => messages[i] = (m.$1, m.$2, m.$3, m.$4, m.$5, m.$6 == emoji ? '' : emoji));
+  }
 
   String clock(String? at) {
     final d = DateTime.tryParse(at ?? '')?.toLocal() ?? DateTime.now();
@@ -185,7 +207,7 @@ class _RoomState extends ConsumerState<Room> {
       if (typedText) input.clear();
       final q = replying == null ? '' : '${replying!.$1}: ${replying!.$2}';
       setState(() {
-        messages.insert(0, (ref.read(storeProvider).user!, text, null, q, clock(null)));
+        messages.insert(0, (ref.read(storeProvider).user!, text, null, q, clock(null), ''));
         replying = null;
       });
       return;
@@ -201,7 +223,7 @@ class _RoomState extends ConsumerState<Room> {
     sending = false;
   }
 
-  Future<void> actions((String, String, String?, String, String) m, bool mine) {
+  Future<void> actions((String, String, String?, String, String, String) m, bool mine) {
     HapticFeedback.mediumImpact();
     return showCupertinoModalPopup<void>(
       context: context,
@@ -214,6 +236,16 @@ class _RoomState extends ConsumerState<Room> {
             },
             child: Text(label));
         return CupertinoActionSheet(
+          message: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            for (final emoji in const ['❤️', '😂', '👍', '🔥', '😮', '😢'])
+              CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () {
+                    Navigator.pop(c);
+                    react(m, emoji);
+                  },
+                  child: Text(emoji, style: const TextStyle(fontSize: 28))),
+          ]),
           actions: [
             item(t(c, 'Reply', 'رد'), () => setState(() => replying = m)),
             item(t(c, 'Copy', 'نسخ'), () => Clipboard.setData(ClipboardData(text: m.$2))),
@@ -279,6 +311,7 @@ class _RoomState extends ConsumerState<Room> {
                             Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
                           ] else
                             Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
+                          if (m.$6.isNotEmpty) Text(m.$6, style: const TextStyle(fontSize: 15)),
                           Text(m.$5, style: const TextStyle(fontSize: 10, color: CupertinoColors.systemGrey)),
                         ]),
                       ),
