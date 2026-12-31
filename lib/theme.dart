@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,25 @@ final darkProvider = StateProvider((_) => true);
 final motionProvider = StateProvider((_) => true);
 final arabicProvider = StateProvider((_) => false);
 final bigTextProvider = StateProvider((_) => false);
+final hapticsProvider = StateProvider((_) => true);
+final compactProvider = StateProvider((_) => false);
+final readingProvider = StateProvider((_) => false);
+
+/// Vibration that the person can switch off in settings.
+class Haptics {
+  static bool on = true;
+  static void selectionClick() {
+    if (on) HapticFeedback.selectionClick();
+  }
+
+  static void lightImpact() {
+    if (on) HapticFeedback.lightImpact();
+  }
+
+  static void mediumImpact() {
+    if (on) HapticFeedback.mediumImpact();
+  }
+}
 final dataSaverProvider = StateProvider((_) => false);
 
 const navy = Color(0xFF0D1026), pink = Color(0xFFFF5DA2), teal = Color(0xFF2EF2C9),

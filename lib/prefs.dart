@@ -10,7 +10,7 @@ const _vault = FlutterSecureStorage();
 
 /// Brings back theme, motion, language and sound choices, then saves every change.
 Future<void> keepSettings(ProviderContainer box) async {
-  final all = {'dark': darkProvider, 'motion': motionProvider, 'arabic': arabicProvider, 'sound': soundProvider, 'bigText': bigTextProvider, 'saver': dataSaverProvider};
+  final all = {'dark': darkProvider, 'motion': motionProvider, 'arabic': arabicProvider, 'sound': soundProvider, 'bigText': bigTextProvider, 'saver': dataSaverProvider, 'haptics': hapticsProvider, 'compact': compactProvider, 'reading': readingProvider};
   // Favorite and recent stickers.
   final store = box.read(storeProvider);
   final written = <String, String>{};

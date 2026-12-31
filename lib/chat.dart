@@ -281,7 +281,7 @@ class _RoomState extends ConsumerState<Room> {
   }
 
   Future<void> actions((String, String, String?, String, String, String) m, bool mine) {
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     return showCupertinoModalPopup<void>(
       context: context,
       builder: (c) {

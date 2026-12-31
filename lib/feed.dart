@@ -70,7 +70,7 @@ class _FeedState extends ConsumerState<Feed> {
           refreshTriggerPullDistance: 110,
           refreshIndicatorExtent: 70,
           onRefresh: () async {
-            HapticFeedback.mediumImpact();
+            Haptics.mediumImpact();
             if (online) await reload(s);
           },
           builder: (_, mode, pulled, trigger, extent) => ClipRect(
@@ -141,7 +141,7 @@ class PostCard extends ConsumerWidget {
     Widget button(IconData i, String label, VoidCallback f, [Color? color]) => CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         onPressed: () {
-          HapticFeedback.selectionClick();
+          Haptics.selectionClick();
           play(ref, label == 'Free award' ? 'award' : 'drop');
           f();
         },
@@ -155,11 +155,11 @@ class PostCard extends ConsumerWidget {
     // Pond Weather: a quick read of how busy a pond is.
     final sunny = s.posts.where((p) => p.pond == post.pond && p.age < 24).isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 4 : 12),
       child: GestureDetector(
         onTap: full ? null : () => _open(context, PostPage(post)),
         onLongPress: () {
-          HapticFeedback.mediumImpact();
+          Haptics.mediumImpact();
           postMenu(context, s, post, full: full);
         },
         child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -385,7 +385,7 @@ class _PostPageState extends ConsumerState<PostPage> {
     } else {
       s.change(() => (replyTo?.replies ?? widget.post.comments).add(Comment(s.user!, text, spans)));
     }
-    HapticFeedback.lightImpact();
+    Haptics.lightImpact();
     setState(() {
       replyTo = null;
       spans = [];
@@ -401,7 +401,7 @@ class _PostPageState extends ConsumerState<PostPage> {
       return;
     }
     final before = c.vote;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     s.change(() => c.vote = before == value ? 0 : value);
     if (!online) return;
     var ok = false;
@@ -480,7 +480,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   Future<void> menu(Comment c) async {
     final s = ref.read(storeProvider);
     final own = s.user != null && c.author == s.user;
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     final pick = await showCupertinoModalPopup<String>(
         context: context,
         builder: (m) => CupertinoActionSheet(
@@ -588,9 +588,11 @@ class _PostPageState extends ConsumerState<PostPage> {
                   final s = ref.read(storeProvider);
                   final own = c.author == s.user;
                   return Row(mainAxisSize: MainAxisSize.min, children: [
-                    Framed(own ? s.frame : c.frame,
-                        child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo)),
-                    const SizedBox(width: 6),
+                    if (!ref.read(readingProvider)) ...[
+                      Framed(own ? s.frame : c.frame,
+                          child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo)),
+                      const SizedBox(width: 6),
+                    ],
                     NameTag(c.author, own ? s.nameFx : c.nameFx),
                     if (c.isMod && !c.deleted)
                       Text('  ${t(context, 'MOD', 'مشرف')}',
@@ -611,7 +613,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                   c.deleted ? Text(t(context, '[deleted]', '[محذوف]')) : FxText(c.text, c.fx),
                 if (!folded.contains(c) && !c.deleted && c.edited)
                   Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
-                if (!folded.contains(c) && !c.deleted && c.sticker != null) Sticker(c.sticker!, size: 60),
+                if (!folded.contains(c) && !c.deleted && c.sticker != null && !ref.read(readingProvider)) Sticker(c.sticker!, size: 60),
                 if (!folded.contains(c) && !c.deleted && c.image != null) PostImage(c.image!),
                 if (!folded.contains(c) && !c.deleted && c.video != null) PostVideo(c.video!, key: ValueKey(c.video)),
                 if (!folded.contains(c) && !c.deleted)

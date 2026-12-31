@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/services.dart';
 import 'loading.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -63,7 +62,7 @@ class _EffectState extends State<_Effect> {
     if (widget.fx == Fx.spoiler) {
       return GestureDetector(
         onTap: () {
-          HapticFeedback.lightImpact();
+          Haptics.lightImpact();
           setState(() => shown = !shown);
         },
         child: Semantics(

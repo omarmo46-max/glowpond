@@ -97,7 +97,9 @@ class _AppState extends ConsumerState<GlowpondApp> {
       locale: Locale(ar ? 'ar' : 'en'),
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      builder: (c, child) => MediaQuery(
+      builder: (c, child) {
+        Haptics.on = ref.watch(hapticsProvider);
+        return MediaQuery(
         data: MediaQuery.of(c).copyWith(
             disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c),
             // Added on top of the phone's own text size.
@@ -108,7 +110,8 @@ class _AppState extends ConsumerState<GlowpondApp> {
           child!,
           if (celebrating != null) Celebrate(celebrating!, onDone: endParty),
         ]),
-      ),
+      );
+      },
       home: splash
           ? const Splash()
           : ref.watch(storeProvider).user == null
@@ -212,6 +215,9 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
           row(t(context, 'Animations', 'الحركات'), motionProvider),
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
+          row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
+          row(t(context, 'Compact feed', 'مسافات مضغوطة'), compactProvider),
+          row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
           CupertinoListTile(
