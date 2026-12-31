@@ -40,8 +40,9 @@ class LilyLoader extends StatelessWidget {
             final hop = (v * 2) % 1;
             return Stack(textDirection: TextDirection.ltr, children: [
               for (final x in [5.0, 85.0, 165.0])
-                Positioned(left: x, bottom: 0, child: Container(width: 40, height: 12,
-                    decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(20)))),
+                // Each pad dips as Bloop lands on it.
+                Positioned(left: x - 4, bottom: -10 - ((v * 2).floor() * 80 + 5 == x && hop < .2 ? 4 : 0),
+                    child: Image.asset('assets/art/lily.webp', width: 52)),
               Positioned(left: (v * 2).floor() * 80 + hop * 80, bottom: 8 + sin(hop * pi) * 40,
                   child: const Bloop(size: 50)),
             ]);

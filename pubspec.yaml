@@ -17,6 +17,7 @@ dependencies:
   audioplayers: ^6.1.0
   flutter_secure_storage: ^9.2.0
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.1
   flutter_test: {sdk: flutter}
 flutter:
   uses-material-design: false
@@ -25,3 +26,12 @@ flutter:
     - assets/art/
     - assets/art/f/
     - assets/sounds/
+
+# After `flutter create`, run: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: assets/icon/icon.png
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  windows: {generate: true}
+  macos: {generate: true}

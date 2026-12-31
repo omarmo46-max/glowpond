@@ -12,7 +12,7 @@ const bundled = {'bloop_happy','bloop_wink','bloop_laugh','bloop_love','bloop_su
 
 const packs = <String, List<String>>{
   'bloop': ['bloop_sleepy','bloop_frozen','bloop_lost','bloop_pipe'],
-  'frog': ['frog_tea','frog_cool','frog_dance','frog_facepalm','frog_sleep'],
+  'frog': ['frog_blink','frog_tea','frog_cool','frog_dance','frog_facepalm','frog_sleep'],
 };
 
 Directory? _dir;

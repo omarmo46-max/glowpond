@@ -175,6 +175,7 @@ class PostCard extends ConsumerWidget {
                   // Joining is worth a small celebration.
                   if (!joined) {
                     fireflies(context);
+              flyAward(context);
                     toast(context, t(context, 'Welcome to p/${post.pond}!', 'أهلاً بك في p/${post.pond}!'));
                   }
                   sync(context, () => api('ponds/${post.pond}/${joined ? 'leave' : 'join'}', {}));
@@ -259,6 +260,7 @@ class PostCard extends ConsumerWidget {
                 s.notes.insert(0, 'Firefly award sent to ${post.author}');
               });
             }, post.awarded ? yellow : null),
+            if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 26, height: 26, semanticLabel: 'Awards'),
             Text('${post.awards}'),
             const Spacer(),
             button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',

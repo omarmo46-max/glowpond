@@ -50,3 +50,23 @@ class _Flies extends CustomPainter {
   @override
   bool shouldRepaint(_Flies old) => old.v != v;
 }
+
+/// The golden lotus pops up with a spring, then fades.
+void flyAward(BuildContext context) {
+  if (still(context)) return;
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+      builder: (_) => IgnorePointer(child: Center(child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 1400),
+            onEnd: () => entry.remove(),
+            builder: (_, v, __) => Opacity(
+                opacity: v < .75 ? 1 : (1 - v) * 4,
+                child: Transform.translate(
+                    offset: Offset(0, -60 * v),
+                    child: Transform.scale(
+                        scale: Curves.elasticOut.transform((v * 1.6).clamp(0.0, 1.0)),
+                        child: Image.asset('assets/art/award_lotus.webp', width: 170)))),
+          ))));
+  Overlay.of(context, rootOverlay: true).insert(entry);
+}
