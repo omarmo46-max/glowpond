@@ -9,9 +9,6 @@ import 'models.dart';
 import 'motion.dart';
 import 'theme.dart';
 
-/// True once the person chose to look around without an account.
-final guestProvider = StateProvider((_) => false);
-
 const _clientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
 const _serverId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
 
@@ -86,9 +83,6 @@ class _WelcomeState extends ConsumerState<Welcome> {
               CupertinoButton(
                   onPressed: () => _open(context, Account(ref.read(storeProvider))),
                   child: Text(t(context, 'I have an account', 'لدي حساب'))),
-            CupertinoButton(
-                onPressed: () => ref.read(guestProvider.notifier).state = true,
-                child: Text(t(context, 'Browse as guest', 'تصفح كزائر'))),
           ]),
         ))),
       );

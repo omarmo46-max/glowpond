@@ -48,6 +48,8 @@ class GlowpondApp extends ConsumerStatefulWidget {
 
 class _AppState extends ConsumerState<GlowpondApp> {
   bool splash = true;
+  final nav = GlobalKey<NavigatorState>();
+  String? lastUser;
   @override
   void initState() {
     super.initState();
@@ -65,7 +67,14 @@ class _AppState extends ConsumerState<GlowpondApp> {
   @override
   Widget build(BuildContext context) {
     final ar = ref.watch(arabicProvider);
+    // Signing out from any page lands on the welcome screen.
+    final user = ref.watch(storeProvider).user;
+    if (lastUser != null && user == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => nav.currentState?.popUntil((r) => r.isFirst));
+    }
+    lastUser = user;
     return CupertinoApp(
+      navigatorKey: nav,
       title: 'Glowpond',
       debugShowCheckedModeBanner: false,
       theme: glowTheme(ref.watch(darkProvider), ar),
@@ -80,7 +89,7 @@ class _AppState extends ConsumerState<GlowpondApp> {
       ),
       home: splash
           ? const Splash()
-          : ref.watch(storeProvider).user == null && !ref.watch(guestProvider)
+          : ref.watch(storeProvider).user == null
               ? const Welcome()
               : const Shell(),
     );
