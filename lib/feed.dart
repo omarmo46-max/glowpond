@@ -36,12 +36,12 @@ class Feed extends ConsumerStatefulWidget {
 }
 
 class _FeedState extends ConsumerState<Feed> {
-  int sort = 0;
   bool following = false;
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
-    final posts = s.visible.where((p) => !following || s.joined.contains(p.pond) || s.following.contains(p.author)).toList()
+    final sort = s.feedSort;
+    final posts = s.visible.where(s.showInFeed).where((p) => !following || s.joined.contains(p.pond) || s.following.contains(p.author)).toList()
       ..sort((a, b) => switch (sort) {
             0 => b.hot.compareTo(a.hot),
             1 => a.age - b.age,
@@ -95,7 +95,7 @@ class _FeedState extends ConsumerState<Feed> {
             const SizedBox(height: 8),
             CupertinoSlidingSegmentedControl<int>(
               groupValue: sort,
-              onValueChanged: (v) => setState(() => sort = v!),
+              onValueChanged: (v) => s.change(() => s.feedSort = v!),
               children: {0: Text(t(context, 'Hot', 'رائج')), 1: Text(t(context, 'New', 'جديد')), 2: Text(t(context, 'Top', 'الأعلى')), 3: Text(t(context, 'Rising', 'صاعد'))},
             ),
             if (s.loading) const Padding(padding: EdgeInsets.all(24), child: SlowLoader()),
@@ -398,6 +398,17 @@ class _PostPageState extends ConsumerState<PostPage> {
   void initState() {
     super.initState();
     restoreDraft();
+    final id = widget.post.id;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final s = ref.read(storeProvider);
+        s.change(() {
+          s.read.add(id);
+          if (s.read.length > 500) s.read.remove(s.read.first);
+        });
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback(
         (_) => sync(context, () => loadComments(ref.read(storeProvider), widget.post)));
   }

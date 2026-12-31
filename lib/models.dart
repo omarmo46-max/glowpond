@@ -107,6 +107,15 @@ class Store extends ChangeNotifier {
   var ponds = <String, String>{for (final p in ['gaming', 'food', 'cats', 'anime', 'music', 'tech']) p: ''};
   final favs = <String>{};
   final muted = <String>{}; // words
+  final mutedPonds = <String>{};
+  final read = <String>{}; // ids of opened posts
+  final flags = <String>{}; // 'hideRead', 'sort:N'
+  int get feedSort => int.tryParse(flags.firstWhere((f) => f.startsWith('sort:'), orElse: () => 'sort:0').substring(5)) ?? 0;
+  set feedSort(int v) => flags
+    ..removeWhere((f) => f.startsWith('sort:'))
+    ..add('sort:$v');
+  bool showInFeed(Post p) =>
+      !mutedPonds.contains(p.pond) && !(flags.contains('hideRead') && read.contains(p.id));
   final days = <String>{}; // days the app was opened
   bool isMuted(String text) {
     final lower = text.toLowerCase();

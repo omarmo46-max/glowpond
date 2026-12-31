@@ -215,7 +215,7 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
           CupertinoListTile(
-              title: Text(t(context, 'Muted words', 'الكلمات المكتومة')),
+              title: Text(t(context, 'Feed filters and muting', 'الفلاتر والكتم')),
               trailing: const CupertinoListTileChevron(),
               onTap: () => Navigator.of(context, rootNavigator: true)
                   .push(CupertinoPageRoute<void>(builder: (_) => const MutedWords()))),

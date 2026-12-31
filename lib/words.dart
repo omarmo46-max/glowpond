@@ -44,8 +44,13 @@ class _MutedState extends ConsumerState<MutedWords> {
   Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Muted words', 'الكلمات المكتومة'))),
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Feed filters', 'فلاتر الرئيسية'))),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        CupertinoListTile(
+            title: Text(t(context, 'Hide posts I opened', 'إخفاء المنشورات المقروءة')),
+            trailing: CupertinoSwitch(
+                value: s.flags.contains('hideRead'),
+                onChanged: (v) => s.change(() => v ? s.flags.add('hideRead') : s.flags.remove('hideRead')))),
         CupertinoTextField(
             controller: input,
             placeholder: t(context, 'Add a word', 'أضف كلمة'),
@@ -62,6 +67,15 @@ class _MutedState extends ConsumerState<MutedWords> {
                   padding: EdgeInsets.zero,
                   onPressed: () => s.change(() => s.muted.remove(word)),
                   child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
+        const SizedBox(height: 24),
+        Text(t(context, 'Mute ponds (home feed only)', 'كتم برك (من الرئيسية فقط)'),
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+        for (final pond in s.ponds.keys)
+          CupertinoListTile(
+              title: Text('p/$pond'),
+              trailing: CupertinoSwitch(
+                  value: s.mutedPonds.contains(pond),
+                  onChanged: (v) => s.change(() => v ? s.mutedPonds.add(pond) : s.mutedPonds.remove(pond)))),
       ])),
     );
   }

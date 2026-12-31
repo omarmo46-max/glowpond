@@ -14,7 +14,7 @@ Future<void> keepSettings(ProviderContainer box) async {
   // Favorite and recent stickers.
   final store = box.read(storeProvider);
   final written = <String, String>{};
-  final lists = <String, Iterable<String>>{'favs': store.favs, 'recent': store.recent, 'muted': store.muted, 'days': store.days};
+  final lists = <String, Iterable<String>>{'favs': store.favs, 'recent': store.recent, 'muted': store.muted, 'days': store.days, 'mutedPonds': store.mutedPonds, 'read': store.read, 'flags': store.flags};
   try {
     for (final key in lists.keys) {
       final saved = await _vault.read(key: 'set_$key');
