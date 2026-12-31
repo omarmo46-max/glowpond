@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundExceptio
 import { WebSocket, WebSocketServer } from 'ws';
 import { Auth, Db, str, userOf, vanishAt } from './core';
 
-export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
+export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group|topic):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
 /** Pushes "this room changed" to the sockets of allowed users only. */
 @Injectable()
@@ -24,8 +24,9 @@ export class Live {
       const blocks = await this.db.block.count({ where: { OR: [
         { blockerId: t.fromId, blocked: t.to.username }, { blockerId: t.toId, blocked: t.from.username }] } });
       if (!blocks) ids = [t.fromId, t.toId];
-    } else if (kind === 'group') {
-      ids = (await this.db.chatMember.findMany({ where: { groupId: id } })).map((m) => m.userId);
+    } else if (kind === 'group' || kind === 'topic') {
+      const groupId = kind === 'group' ? id : (await this.db.chatTopic.findUnique({ where: { id } }))?.groupId ?? '';
+      ids = (await this.db.chatMember.findMany({ where: { groupId } })).map((m) => m.userId);
     }
     if (!ids.includes(userId)) return;
     this.push(ids.filter((x) => x !== userId), `typing|${room}|${me.username}`);
@@ -69,8 +70,9 @@ export class ChatApi {
       if (!members.some((m) => m.userId === userId)) throw new ForbiddenException('Join the pond first');
       return { ids: members.map((m) => m.userId), thread: null };
     }
-    if (kind === 'group') {
-      const ids = (await this.db.chatMember.findMany({ where: { groupId: id ?? '' } })).map((m) => m.userId);
+    if (kind === 'group' || kind === 'topic') {
+      const groupId = kind === 'group' ? id ?? '' : (await this.db.chatTopic.findUnique({ where: { id: id ?? '' } }))?.groupId ?? '';
+      const ids = (await this.db.chatMember.findMany({ where: { groupId } })).map((m) => m.userId);
       if (!ids.includes(userId)) throw new ForbiddenException('You are not in this group');
       return { ids, thread: null };
     }

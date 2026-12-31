@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'api.dart';
 import 'motion.dart';
 import 'theme.dart';
+import 'topics.dart';
 
 Future<String?> _prompt(BuildContext context, String title) {
   var value = '';
@@ -56,6 +57,7 @@ class _GroupsState extends State<Groups> {
         builder: (c) => CupertinoActionSheet(
               title: Text((g['members'] as List).join(' · ')),
               actions: [
+                CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'topics'), child: Text(t(c, 'Topics', 'المواضيع'))),
                 CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'add'), child: Text(t(c, 'Add someone', 'أضف شخصاً'))),
                 CupertinoActionSheetAction(
                     isDestructiveAction: true, onPressed: () => Navigator.pop(c, 'leave'), child: Text(t(c, 'Leave group', 'مغادرة المجموعة'))),
@@ -63,6 +65,11 @@ class _GroupsState extends State<Groups> {
               cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
             ));
     if (pick == null || !mounted) return;
+    if (pick == 'topics') {
+      await Navigator.of(context, rootNavigator: true)
+          .push(CupertinoPageRoute<void>(builder: (_) => Topics('${g['id']}', '${g['name']}')));
+      return;
+    }
     String? who;
     if (pick == 'add') {
       who = await _prompt(context, t(context, 'Username', 'اسم المستخدم'));

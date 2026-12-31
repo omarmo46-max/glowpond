@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
+import 'accounts.dart';
 import 'gifts.dart';
 import 'admin.dart';
 import 'api.dart';
@@ -373,6 +374,12 @@ class Settings extends ConsumerWidget {
                 trailing: const CupertinoListTileChevron(),
                 onTap: () => Navigator.of(context, rootNavigator: true)
                     .push(CupertinoPageRoute<void>(builder: (_) => const ChangePassword()))),
+            if (online)
+              CupertinoListTile(
+                  title: Text(t(context, 'Accounts', 'الحسابات')),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context, rootNavigator: true)
+                      .push(CupertinoPageRoute<void>(builder: (_) => Accounts(ref.read(storeProvider))))),
             CupertinoListTile(
                 title: Text(t(context, 'Log out', 'تسجيل الخروج')),
                 onTap: () => signOut(ref.read(storeProvider))),

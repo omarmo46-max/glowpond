@@ -52,11 +52,33 @@ export class GroupApi {
     return { ok: true };
   }
 
+  private async member(userId: string, groupId: string) {
+    if (!(await this.db.chatMember.findUnique({ where: { groupId_userId: { groupId, userId } } }))) throw new NotFoundException();
+  }
+
+  @Get(':id/topics')
+  async topics(@Req() r: any, @Param('id') groupId: string) {
+    await this.member(r.userId, groupId);
+    const rows = await this.db.chatTopic.findMany({ where: { groupId }, orderBy: { createdAt: 'desc' } });
+    return rows.map((x) => ({ id: x.id, title: x.title }));
+  }
+
+  @Post(':id/topics')
+  async topic(@Req() r: any, @Param('id') groupId: string, @Body() b: any) {
+    await this.member(r.userId, groupId);
+    const title = str(b.title, 60).trim();
+    if (!title) throw new BadRequestException('Name the topic');
+    if ((await this.db.chatTopic.count({ where: { groupId } })) >= 50) throw new BadRequestException('At most 50 topics');
+    const x = await this.db.chatTopic.create({ data: { groupId, title } });
+    return { id: x.id };
+  }
+
   @Post(':id/leave')
   async leave(@Req() r: any, @Param('id') groupId: string) {
     await this.db.chatMember.deleteMany({ where: { groupId, userId: r.userId } });
     if (!(await this.db.chatMember.count({ where: { groupId } }))) {
-      await this.db.message.deleteMany({ where: { room: `group:${groupId}` } });
+      const topics = await this.db.chatTopic.findMany({ where: { groupId } });
+      await this.db.message.deleteMany({ where: { room: { in: [`group:${groupId}`, ...topics.map((x) => `topic:${x.id}`)] } } });
       await this.db.chatGroup.deleteMany({ where: { id: groupId } });
     }
     return { ok: true };

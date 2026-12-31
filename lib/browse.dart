@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'extras_pages.dart';
 import 'api.dart';
 import 'for_you.dart';
+import 'contests.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -137,6 +138,7 @@ class Explore extends ConsumerWidget {
       child: SafeArea(child: ListView(children: [
         section(t(context, 'Discover', 'اكتشف'), [
           link(t(context, 'From your interests', 'من اهتماماتك'), const ForYou()),
+          if (online && s.user != null) link(t(context, 'Contests', 'المسابقات'), const Contests()),
           link(t(context, 'Top posts', 'أفضل المنشورات'), const TopPosts()),
           link(t(context, 'View history', 'سجل المشاهدة'), const ViewHistory()),
           if (s.user != null) link(t(context, 'My posts', 'منشوراتي'), const MyPosts()),

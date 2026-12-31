@@ -17,8 +17,40 @@ const _vault = FlutterSecureStorage();
 /// Lets the UI drop the user when the token expires.
 VoidCallback? onExpired;
 
+/// Username to token, for switching between accounts on this device.
+Future<Map<String, String>> savedAccounts() async {
+  try {
+    return Map<String, String>.from(jsonDecode(await _vault.read(key: 'accounts') ?? '{}'));
+  } catch (_) {
+    return {};
+  }
+}
+
+Future<void> _saveAccounts(Map<String, String> all) => _vault.write(key: 'accounts', value: jsonEncode(all));
+
+/// Switches to a remembered account, or to the sign-in screen when [name] is null.
+Future<void> switchAccount(Store s, String? name) async {
+  final token = name == null ? null : (await savedAccounts())[name];
+  _clear(s);
+  if (token == null) {
+    await _vault.delete(key: 'token');
+    return;
+  }
+  await _vault.write(key: 'token', value: token);
+  await reload(s);
+  // An expired token leaves nobody signed in; forget it.
+  if (s.user == null) await _saveAccounts((await savedAccounts())..remove(name));
+}
+
 Future<void> signOut(Store s) async {
-  if (online) await _vault.delete(key: 'token');
+  if (online) {
+    await _vault.delete(key: 'token');
+    if (s.user != null) await _saveAccounts((await savedAccounts())..remove(s.user));
+  }
+  _clear(s);
+}
+
+void _clear(Store s) {
   s.change(() {
     s.user = null;
     s.admin = false;
@@ -138,6 +170,8 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
       frame = me['frame'];
       glow = me['glow'];
       awarded = List<String>.from(me['awarded']);
+      final token = await _vault.read(key: 'token');
+      if (token != null) await _saveAccounts((await savedAccounts())..[me['username'] as String] = token);
     } catch (_) {}
   }
   final posts = await api('posts') as List;

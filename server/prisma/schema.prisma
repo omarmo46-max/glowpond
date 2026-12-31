@@ -365,6 +365,7 @@ model ChatGroup {
   name      String
   createdAt DateTime     @default(now())
   members   ChatMember[]
+  topics    ChatTopic[]
 }
 
 model ChatMember {
@@ -373,4 +374,29 @@ model ChatMember {
   group   ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@id([groupId, userId])
+}
+
+model ChatTopic {
+  id        String    @id @default(cuid())
+  groupId   String
+  title     String
+  createdAt DateTime  @default(now())
+  group     ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  @@index([groupId])
+}
+
+model Contest {
+  id        String         @id @default(cuid())
+  title     String
+  createdAt DateTime       @default(now())
+  endsAt    DateTime
+  entries   ContestEntry[]
+}
+
+model ContestEntry {
+  contestId String
+  userId    String
+  postId    String
+  contest   Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  @@id([contestId, userId])
 }
