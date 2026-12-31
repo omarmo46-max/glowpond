@@ -4,6 +4,7 @@ import 'welcome.dart';
 import 'packs.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
+import 'browse.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,6 +239,8 @@ class Settings extends ConsumerWidget {
             t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
             t(context, 'Blocked and muted', 'المحظورون والمكتومون'): const BlockedUsers(),
             t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
+            t(context, 'Top posts', 'أفضل المنشورات'): const TopPosts(),
+            t(context, 'View history', 'سجل المشاهدة'): const ViewHistory(),
             t(context, 'Community rules', 'قواعد المجتمع'): const InfoPage.rules(),
             t(context, 'Privacy', 'الخصوصية'): const InfoPage.privacy(),
             if (online && ref.watch(storeProvider).user != null) t(context, 'Inbox', 'الوارد'): const Inbox(),

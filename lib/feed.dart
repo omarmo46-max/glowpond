@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'browse.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -318,6 +319,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   }
   Comment? replyTo;
   final folded = <Comment>{};
+  var query = '';
   final scroll = ScrollController();
   final topKeys = <Comment, GlobalKey>{};
 
@@ -576,7 +578,7 @@ class _PostPageState extends ConsumerState<PostPage> {
       });
 
   List<Widget> tree(List<Comment> list, int depth) => [
-        for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author) && !ref.read(storeProvider).isMuted(c.text))) ...[
+        for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author) && !ref.read(storeProvider).isMuted(c.text) && commentMatches(c, query))) ...[
           Padding(
             key: depth == 0 ? topKeys.putIfAbsent(c, GlobalKey.new) : null,
             padding: EdgeInsetsDirectional.only(start: min(depth, 4) * 18, top: 12),
@@ -674,6 +676,16 @@ class _PostPageState extends ConsumerState<PostPage> {
                 Text(t(context, 'No comments yet. Start the ripple.', 'لا توجد تعليقات بعد. ابدأ أنت الموجة.'),
                     textAlign: TextAlign.center),
               ])),
+            if (widget.post.comments.length >= 5)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: CupertinoSearchTextField(
+                      placeholder: t(context, 'Search comments', 'ابحث في التعليقات'),
+                      onChanged: (v) => setState(() => query = v.trim().toLowerCase()))),
+            if (query.isNotEmpty && !widget.post.comments.any((c) => commentMatches(c, query)))
+              Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(t(context, 'No matching comments.', 'لا توجد تعليقات مطابقة.'), textAlign: TextAlign.center)),
             ...tree(widget.post.comments, 0),
           ])),
           if (widget.post.comments.length > 1)
