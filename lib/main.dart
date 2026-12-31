@@ -1,3 +1,4 @@
+import 'app_lock.dart';
 import 'tools.dart';
 import 'motion.dart';
 import 'interests.dart';
@@ -138,7 +139,7 @@ class _AppState extends ConsumerState<GlowpondApp> {
                 ? TextScaler.linear(MediaQuery.textScalerOf(c).scale(1) * 1.2)
                 : MediaQuery.textScalerOf(c)),
         child: Stack(fit: StackFit.expand, children: [
-          child!,
+          AppLock(user: ref.watch(storeProvider).user, child: child!),
           if (celebrating != null) Celebrate(celebrating!, onDone: endParty),
         ]),
       );
@@ -297,6 +298,13 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
+          if (ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                leading: const Icon(CupertinoIcons.lock_fill),
+                title: Text(t(context, 'App lock (code)', 'قفل التطبيق برمز')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
+                    builder: (_) => PinSetup(ref.read(storeProvider).user!)))),
           CupertinoListTile(
               leading: const Icon(CupertinoIcons.compass),
               title: Text(t(context, 'Explore and tools', 'استكشاف وأدوات')),

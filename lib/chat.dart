@@ -89,9 +89,19 @@ class _ChatsState extends ConsumerState<Chats> {
                 ),
               ),
               if (online) Groups(open: (room, title) => open(room, title)),
-              for (final d in dms)
+              // Muted conversations move to the bottom.
+              for (final d in [...dms]..sort((a, b) =>
+                  (s.flags.contains('mutedDm:${a['id']}') ? 1 : 0) - (s.flags.contains('mutedDm:${b['id']}') ? 1 : 0)))
                 CupertinoListTile(
                   title: Text(d['other']),
+                  trailing: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        final flag = 'mutedDm:${d['id']}';
+                        s.change(() => s.flags.contains(flag) ? s.flags.remove(flag) : s.flags.add(flag));
+                      },
+                      child: Icon(s.flags.contains('mutedDm:${d['id']}')
+                          ? CupertinoIcons.bell_slash_fill : CupertinoIcons.bell, semanticLabel: 'Mute')),
                   subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
                   onTap: () => open('dm:${d['id']}', d['other'], d),
                 ),
