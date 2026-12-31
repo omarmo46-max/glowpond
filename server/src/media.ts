@@ -23,7 +23,7 @@ const s3 = bucket ? new S3Client({
 
 async function keep(name: string) {
   await s3?.send(new PutObjectCommand({ Bucket: bucket, Key: name, Body: await readFile(resolve(dir, name)),
-    ContentType: name.endsWith('.mp4') ? 'video/mp4' : 'image/webp' }));
+    ContentType: name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.txt') ? 'text/plain' : 'image/webp' }));
 }
 
 /** Copies a file back to the local cache when this server does not have it. */
@@ -45,6 +45,22 @@ export const imageName = (v: unknown) =>
 export const videoName = (v: unknown) =>
   typeof v === 'string' && /^[0-9a-f-]{36}\.mp4$/.test(v) ? v : null;
 
+export const documentName = (v: unknown) =>
+  typeof v === 'string' && /^[0-9a-f-]{36}\.(pdf|txt)$/.test(v) ? v : null;
+
+/** PDF by its header, or plain UTF-8 text. Anything else is refused. */
+export function documentKind(data: Buffer): 'pdf' | 'txt' | null {
+  if (data.length === 0) return null;
+  if (data.toString('ascii', 0, 5) === '%PDF-') return 'pdf';
+  if (data.includes(0)) return null;
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(data);
+    return 'txt';
+  } catch {
+    return null;
+  }
+}
+
 @Controller('media')
 export class MediaApi {
   @Post() @UseGuards(Auth)
@@ -62,6 +78,19 @@ export class MediaApi {
     } catch {
       throw new BadRequestException('Not a supported image');
     }
+    await keep(name);
+    return { name };
+  }
+
+  @Post('file') @UseGuards(Auth)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  async document(@UploadedFile() file?: { buffer: Buffer }) {
+    const kind = file ? documentKind(file.buffer) : null;
+    if (!kind) throw new BadRequestException('Only PDF and text files');
+    await mkdir(dir, { recursive: true });
+    const name = `${randomUUID()}.${kind}`;
+    await writeFile(resolve(dir, name), file!.buffer);
     await keep(name);
     return { name };
   }
@@ -94,9 +123,11 @@ export class MediaApi {
 
   @Get(':name')
   async get(@Param('name') name: string, @Res() res: any) {
-    const safe = imageName(name) ?? videoName(name);
+    const safe = imageName(name) ?? videoName(name) ?? documentName(name);
     if (safe) await fetchBack(safe);
     if (!safe || !existsSync(resolve(dir, safe))) throw new NotFoundException();
+    // Documents are downloaded, never rendered on this origin.
+    if (documentName(safe)) res.set({ 'Content-Disposition': `attachment; filename="${safe}"`, 'X-Content-Type-Options': 'nosniff' });
     res.sendFile(resolve(dir, safe));
   }
 }

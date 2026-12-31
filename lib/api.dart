@@ -479,3 +479,14 @@ Future<void> changePassword(String current, String next) async {
   final r = await api('account/password', {'current': current, 'next': next});
   await _vault.write(key: 'token', value: r['token']);
 }
+
+/// Uploads a PDF or text file and returns its stored name.
+Future<String> uploadDocument(Uint8List bytes) async {
+  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media/file'))
+    ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
+    ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'upload'));
+  final res = await http.Response.fromStream(await req.send().timeout(const Duration(minutes: 1)));
+  final data = jsonDecode(res.body);
+  if (res.statusCode >= 400) throw Exception(data['message']);
+  return data['name'];
+}

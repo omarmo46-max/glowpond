@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
+import 'chat_files.dart';
 import 'blocked.dart';
 import 'bloop.dart';
 import 'loading.dart';
@@ -449,7 +450,7 @@ class _RoomState extends ConsumerState<Room> {
             item(t(c, 'Save', 'حفظ'), () => save('${m.$1}: ${m.$2}')),
             item(t(c, 'Pin', 'تثبيت'), () => pin('${m.$1}: ${m.$2}')),
             if (online) item(t(c, 'Forward', 'إعادة توجيه'), () => forward(m.$2)),
-            if (mine && !(m.$2.startsWith(':') && m.$2.endsWith(':')))
+            if (mine && !(m.$2.startsWith(':') && m.$2.endsWith(':')) && parseFile(m.$2) == null && !_picture.hasMatch(m.$2))
               item(t(c, 'Edit', 'تعديل'), () => editMessage(m)),
             if (mine)
               item(t(c, 'Delete', 'حذف'), () {
@@ -544,6 +545,9 @@ class _RoomState extends ConsumerState<Room> {
                           ] else if (_picture.hasMatch(m.$2)) ...[
                             if (m.$1 != me) Text(m.$1),
                             SizedBox(width: 240, child: PostImage(_picture.firstMatch(m.$2)![1]!)),
+                          ] else if (parseFile(m.$2) case final file?) ...[
+                            if (m.$1 != me) Text(m.$1),
+                            FileBubble(file.id, file.label),
                           ] else
                             Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
                           if (hasShortLink(m.$2)) const LinkWarning(),
@@ -587,6 +591,13 @@ class _RoomState extends ConsumerState<Room> {
                           if (name != null && mounted) await send('[img:$name]');
                         }),
                     child: Icon(CupertinoIcons.photo, semanticLabel: t(context, 'Send a picture', 'ابعت صورة'))),
+                CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    onPressed: () => sync(context, () async {
+                          final message = await pickAndUploadFile();
+                          if (message != null && mounted) await send(message);
+                        }),
+                    child: Icon(CupertinoIcons.paperclip, semanticLabel: t(context, 'Send a file', 'ابعت ملف'))),
             ]),
             suffix: CupertinoButton(onPressed: () => send(input.text), child: const Icon(CupertinoIcons.paperplane_fill)))),
       ])),
