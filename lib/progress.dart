@@ -66,7 +66,7 @@ class _ProgressState extends State<Progress> {
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(shape: BoxShape.circle,
             border: Border.all(width: 6, color: levels[at].$3)),
-        child: Avatar(s.avatar, size: 100, photo: s.photo),
+        child: Avatar(s.avatar, size: 100, photo: s.photo, name: s.user),
       ),
       Image.asset('assets/art/level_$at.webp', width: 96, height: 96, semanticLabel: levels[at].$2),
       Text('${levels[at].$2}, Glow $glow'),

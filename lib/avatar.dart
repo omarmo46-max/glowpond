@@ -12,14 +12,26 @@ const _tint = [Color(0xFF2B2438), Color(0xFF7A4A2E), Color(0xFFF2C14E), pink, te
 
 List<int> validAvatar(List<int> a) => a.length == avatarLimits.length ? a : List.filled(avatarLimits.length, 0);
 
+/// Pictures given to people who have not chosen their own.
+const defaultAvatars = 24;
+
+/// The same name always gets the same picture, on every device and run.
+int defaultAvatarFor(String name) =>
+    name.toLowerCase().codeUnits.fold(7, (hash, c) => (hash * 31 + c) & 0x3fffffff) % defaultAvatars;
+
 class Avatar extends StatelessWidget {
-  const Avatar(this.a, {super.key, this.size = 36, this.photo});
+  const Avatar(this.a, {super.key, this.size = 36, this.photo, this.name});
   final List<int> a;
   final double size;
   final String? photo;
+  final String? name; // picks the default picture
   @override
   Widget build(BuildContext context) {
-    final drawn = CustomPaint(size: Size.square(size), painter: _Face(validAvatar(a)));
+    final face = validAvatar(a);
+    // A character built in the avatar editor is the person's own choice.
+    final drawn = name != null && face.every((v) => v == 0)
+        ? Image.asset('assets/art/avatars/${defaultAvatarFor(name!)}.webp', width: size, height: size, fit: BoxFit.cover)
+        : CustomPaint(size: Size.square(size), painter: _Face(face));
     return Semantics(
       label: 'Avatar',
       child: ClipOval(child: SizedBox.square(dimension: size, child: photo != null && online

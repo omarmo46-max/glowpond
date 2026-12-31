@@ -105,7 +105,7 @@ class _UserPageState extends ConsumerState<UserPage> {
             borderRadius: BorderRadius.circular(22),
             child: SizedBox(height: 130, child: Loop(builder: (v) => CustomPaint(
                 painter: Banner3(info['banner'] ?? 0, v),
-                child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'])))))),
+                child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'], name: name)))))),
         const SizedBox(height: 8),
         Text('${level.$2} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
         if (online && info.isNotEmpty && info['limited'] != true) GiftShelf(name, key: ValueKey('$name-$giftVisit'), onOpen: () => openGifts(name, own)),

@@ -224,7 +224,7 @@ class PostCard extends ConsumerWidget {
           Row(children: [
             Framed(post.author == s.user ? s.frame : post.frame,
                 child: Avatar(post.author == s.user ? s.avatar : post.avatar,
-                    size: 28, photo: post.author == s.user ? s.photo : post.photo)),
+                    size: 28, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
             const SizedBox(width: 6),
             GestureDetector(
                 onTap: () => _open(context, UserPage(post.author)),
@@ -656,7 +656,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                   return Row(mainAxisSize: MainAxisSize.min, children: [
                     if (!ref.read(readingProvider)) ...[
                       Framed(own ? s.frame : c.frame,
-                          child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo)),
+                          child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo, name: c.author)),
                       const SizedBox(width: 6),
                     ],
                     NameTag(c.author, own ? s.nameFx : c.nameFx),
