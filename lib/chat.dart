@@ -9,6 +9,8 @@ import 'api.dart';
 import 'bloop.dart';
 import 'loading.dart';
 import 'models.dart';
+import 'motion.dart';
+import 'saved.dart';
 import 'stickers.dart';
 import 'theme.dart';
 
@@ -52,6 +54,12 @@ class _ChatsState extends ConsumerState<Chats> {
       child: SafeArea(child: s.user == null
           ? Center(child: Text(t(context, 'Sign up to chat.', 'سجّل لتدردش.')))
           : ListView(children: [
+              CupertinoListTile(
+                  leading: const Icon(CupertinoIcons.bookmark_fill),
+                  title: Text(t(context, 'Saved messages', 'الرسائل المحفوظة')),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context, rootNavigator: true)
+                      .push(CupertinoPageRoute<void>(builder: (_) => SavedMessages(s.user!)))),
               for (final p in s.joined)
                 CupertinoListTile(title: Text('p/$p'), trailing: const CupertinoListTileChevron(),
                     onTap: () => open('pond:$p', 'p/$p')),
@@ -95,6 +103,53 @@ class _RoomState extends ConsumerState<Room> {
   Timer? hide, retry;
   var lastSignal = DateTime(0);
   var sending = false;
+  String? pinned, find; // find is null while the search box is closed
+
+  Future<void> loadPin() async {
+    try {
+      final v = await const FlutterSecureStorage().read(key: 'pin_${widget.room}');
+      if (mounted) setState(() => pinned = v);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  Future<void> pin(String? text) async {
+    setState(() => pinned = text);
+    try {
+      await const FlutterSecureStorage().write(key: 'pin_${widget.room}', value: text);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  Future<void> save(String line) async {
+    final user = ref.read(storeProvider).user!;
+    final list = await savedMessages(user);
+    await keepMessages(user, [line, ...list.where((x) => x != line)]);
+    if (mounted) toast(context, t(context, 'Saved ✓', 'تم الحفظ ✓'));
+  }
+
+  /// Sends the text to another person; the server's message rules still apply.
+  Future<void> forward(String text) async {
+    var name = '';
+    final ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+              title: Text(t(c, 'Forward to', 'إعادة توجيه إلى')),
+              content: CupertinoTextField(placeholder: t(c, 'Username', 'اسم المستخدم'), onChanged: (v) => name = v.trim()),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Send', 'إرسال'))),
+              ],
+            ));
+    if (ok != true || name.isEmpty || !mounted) return;
+    await sync(context, () async {
+      final r = await api('dms/${Uri.encodeComponent(name)}', {});
+      await api('chat/dm:${r['id']}', {'text': text});
+      if (mounted) toast(context, t(context, 'Sent ✓', 'تم الإرسال ✓'));
+    });
+  }
 
   /// At most one signal every two seconds.
   void typed(String v) {
@@ -186,6 +241,7 @@ class _RoomState extends ConsumerState<Room> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       load();
+      loadPin();
       connect();
     });
   }
@@ -249,6 +305,9 @@ class _RoomState extends ConsumerState<Room> {
           actions: [
             item(t(c, 'Reply', 'رد'), () => setState(() => replying = m)),
             item(t(c, 'Copy', 'نسخ'), () => Clipboard.setData(ClipboardData(text: m.$2))),
+            item(t(c, 'Save', 'حفظ'), () => save('${m.$1}: ${m.$2}')),
+            item(t(c, 'Pin', 'تثبيت'), () => pin('${m.$1}: ${m.$2}')),
+            if (online) item(t(c, 'Forward', 'إعادة توجيه'), () => forward(m.$2)),
             if (mine)
               item(t(c, 'Delete', 'حذف'), () {
                 if (m.$3 == null) {
@@ -282,8 +341,24 @@ class _RoomState extends ConsumerState<Room> {
             }),
         child: Text(label));
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(widget.title)),
+      navigationBar: CupertinoNavigationBar(
+          middle: Text(widget.title),
+          trailing: CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => setState(() => find = find == null ? '' : null),
+              child: const Icon(CupertinoIcons.search, semanticLabel: 'Search chat'))),
       child: SafeArea(child: Column(children: [
+        if (find != null)
+          Padding(padding: const EdgeInsets.all(8),
+              child: CupertinoSearchTextField(autofocus: true, onChanged: (v) => setState(() => find = v.toLowerCase()))),
+        if (pinned != null)
+          Row(children: [
+            const SizedBox(width: 16),
+            const Icon(CupertinoIcons.pin_fill, size: 16, color: yellow),
+            const SizedBox(width: 8),
+            Expanded(child: Text(pinned!, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            CupertinoButton(onPressed: () => pin(null), child: const Icon(CupertinoIcons.xmark, size: 16, semanticLabel: 'Unpin')),
+          ]),
         if (widget.dm != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           if (request) action(t(context, 'Accept', 'قبول'), 'accept', false),
           action(t(context, 'Block', 'حظر'), 'block', true),
@@ -291,10 +366,11 @@ class _RoomState extends ConsumerState<Room> {
         Expanded(child: messages.isEmpty
             ? const Center(child: Bloop(mood: Mood.sleepy))
             : ListView(reverse: true, padding: const EdgeInsets.all(12), children: [
-                for (final m in messages)
+                for (final m in messages.where((m) => find == null || m.$2.toLowerCase().contains(find!)))
                   Align(
                     alignment: m.$1 == me ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                     child: GestureDetector(
+                      onDoubleTap: () => react(m, '❤️'),
                       onLongPress: () => actions(m, m.$1 == me),
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
