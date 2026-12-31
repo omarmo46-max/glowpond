@@ -97,7 +97,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -105,7 +105,7 @@ export async function notify(db: Db, userId: string, actorId: string, kind: 'rep
   ]);
   // Nobody hears from a person they blocked.
   if (to && from && (await db.block.count({ where: { blockerId: userId, blocked: from.username } }))) return;
-  if (to && from && !to.muted.includes(kind) && !(to.quietUntil && to.quietUntil > new Date()) && !inQuietHours(to.quietFrom, to.quietTo)) await db.notice.create({ data: { userId, kind, actor: from.username } });
+  if (to && from && !to.muted.includes(kind) && (kind === 'mod' || (!(to.quietUntil && to.quietUntil > new Date()) && !inQuietHours(to.quietFrom, to.quietTo)))) await db.notice.create({ data: { userId, kind, actor: from.username } });
 }
 
 /** Lowercase words only, without Arabic vowel marks or tatweel. */
@@ -212,4 +212,20 @@ export async function notifyKeywords(db: Db, pondId: string, text: string, actor
   const people = await db.user.findMany({ where: { id: { notIn: [actorId, ...skip] }, keywords: { isEmpty: false },
     deleteAt: null, pausedAt: null, memberships: { some: { pondId, banned: false } } }, select: { id: true, keywords: true }, take: 1000 });
   for (const u of people) if (hasKeyword(u.keywords, text)) await notify(db, u.id, actorId, 'keyword');
+}
+
+/** Options may have a picture each: none at all, or one slot per option. */
+export function pollPictures(v: unknown, count: number, name: (x: unknown) => string | null): string[] {
+  if (v === undefined || (Array.isArray(v) && !v.length)) return [];
+  if (!Array.isArray(v) || v.length !== count) throw new BadRequestException('One picture slot per option');
+  return v.map((x) => name(x) ?? '');
+}
+
+/** When a message disappears: never, or after 1, 24 or 168 hours. */
+export const vanishAt = (hours: number, now = new Date()) => (hours ? new Date(now.getTime() + hours * 3600000) : null);
+
+export async function purgeMessages(db: Db) {
+  // Reported messages stay until moderators have seen them.
+  const held = (await db.messageReport.findMany({ select: { messageId: true } })).map((r) => r.messageId);
+  await db.message.deleteMany({ where: { expiresAt: { lte: new Date() }, id: { notIn: held } } });
 }

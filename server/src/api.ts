@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -238,8 +238,8 @@ export class ContentApi {
   }
 
   @Get('posts')
-  async list(@Query('pond') pond?: string, @Query('author') author?: string, @Query('before') before?: string) {
-    return this.feed(pond, author, before);
+  async list(@Query('pond') pond?: string, @Query('author') author?: string, @Query('before') before?: string, @Query('series') series?: string) {
+    return this.feed(pond, author, before, undefined, series);
   }
 
   @Get('posts/:id')
@@ -250,11 +250,11 @@ export class ContentApi {
     return found;
   }
 
-  private async feed(pond?: string, author?: string, before?: string, id?: string) {
+  private async feed(pond?: string, author?: string, before?: string, id?: string, series?: string) {
     const until = before ? new Date(String(before)) : null;
     if (until && Number.isNaN(until.getTime())) throw new BadRequestException('Bad date');
     const posts = await this.db.post.findMany({
-      where: { id, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
+      where: { id, series: series ? String(series) : undefined, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
         author: { deleteAt: null, pausedAt: null, username: author ? String(author) : undefined } },
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true, extra: true } }, pond: { select: { hideScoreHours: true } }, _count: { select: { awards: true, reports: true } } },
@@ -277,11 +277,18 @@ export class ContentApi {
     if (!(await this.member(r.userId, pondId))) throw new ForbiddenException('Join the pond first');
     await this.confirmed(r.userId);
     await this.oldEnoughFor(r.userId, pondId);
+    const home = await this.db.pond.findUnique({ where: { name: pondId } });
+    if (home?.restricted) {
+      const m = await this.member(r.userId, pondId);
+      if (!m || (m.role === 'MEMBER' && !m.approved)) throw new ForbiddenException('Only approved members post here. Ask from the pond page');
+    }
     const text = str(b.text, 10000);
+    const series = str(b.series ?? '', 40, 0).trim();
     const options = poll(b.poll), alts = altTexts(b.alts), at = publishAt(b.delayHours);
     const endsAt = options.length ? pollEnd(b.pollDays, at) : null;
-    await this.check(pondId, text, ...options, ...alts);
-    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
+    const pictures = pollPictures(b.pollImages, options.length, imageName);
+    await this.check(pondId, text, series, ...options, ...alts);
+    const made = await this.db.post.create({ data: { pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
     if (made.createdAt <= new Date()) {
@@ -371,7 +378,8 @@ export class ContentApi {
     const created = await this.db.comment.create({ data: { postId, parentId, authorId: r.userId, text, sticker: sticker(b.sticker), video: videoName(b.video), image: imageName(b.image), effects: effects(b.effects, text.length, 2) } });
     // Notify only after the comment exists.
     const replied = parent?.authorId ?? p.authorId;
-    await notify(this.db, replied, r.userId, 'reply');
+    const role = (await this.member(r.userId, p.pondId))?.role;
+    await notify(this.db, replied, r.userId, role && role !== 'MEMBER' ? 'mod' : 'reply');
     const mentioned = await notifyMentions(this.db, text, r.userId, replied);
     const followers = await this.db.postFollow.findMany({ where: { postId, userId: { notIn: [replied, ...mentioned] } }, take: 500 });
     for (const f of followers) await notify(this.db, f.userId, r.userId, 'follow');

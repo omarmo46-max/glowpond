@@ -65,13 +65,17 @@ export class PondApi {
     const glow = new Map<string, number>();
     for (const p of posts) glow.set(p.author.username, (glow.get(p.author.username) ?? 0) + p.votes.reduce((s, v) => s + v.value, 0));
     const top = [...glow].filter(([, g]) => g > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([username, g]) => ({ username, glow: g }));
-    return { hideScoreHours: pond.hideScoreHours, minAge: pond.minAge, faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
+    const mayPost = !pond.restricted || (!!me && !me.banned && (staff || me.approved));
+    const asked = !mayPost && !!(await this.db.postRequest.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: name } } }));
+    const requests = staff ? (await this.db.postRequest.findMany({ where: { pondId: name }, orderBy: { createdAt: 'asc' }, take: 50, include: { user: { select: { username: true } } } })).map((x) => x.user.username) : [];
+    return { restricted: pond.restricted, mayPost, asked, requests, hideScoreHours: pond.hideScoreHours, minAge: pond.minAge, faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
   }
 
   @Post('ponds/:pond/hub') @UseGuards(Auth)
   async saveHub(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     await this.staff(r.userId, name);
-    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null; hideScoreHours?: number; minAge?: number } = {};
+    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null; hideScoreHours?: number; minAge?: number; restricted?: boolean } = {};
+    if (typeof b.restricted === 'boolean') data.restricted = b.restricted;
     if ([0, 1, 6, 24].includes(b.hideScoreHours)) data.hideScoreHours = b.hideScoreHours;
     if ([13, 16, 18].includes(b.minAge)) data.minAge = b.minAge;
     if (b.faq !== undefined) data.faq = str(b.faq, 2000, 0);
@@ -83,6 +87,26 @@ export class PondApi {
       data.eventAt = data.eventTitle && !isNaN(at.getTime()) ? at : null;
     }
     await this.db.pond.update({ where: { name }, data });
+    return { ok: true };
+  }
+
+  /** A member asks to post in a restricted pond. */
+  @Post('ponds/:pond/request') @UseGuards(Auth)
+  async ask(@Req() r: any, @Param('pond') pondId: string) {
+    const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId } } });
+    if (!me || me.banned) throw new ForbiddenException('Join the pond first');
+    const key = { userId: r.userId, pondId };
+    await this.db.postRequest.upsert({ where: { userId_pondId: key }, create: key, update: {} });
+    return { ok: true };
+  }
+
+  @Post('ponds/:pond/requests') @UseGuards(Auth)
+  async decide(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
+    await this.staff(r.userId, pondId);
+    const userId = await this.user(b.username);
+    const gone = await this.db.postRequest.deleteMany({ where: { userId, pondId } });
+    if (!gone.count) throw new NotFoundException('No such request');
+    if (b.approve === true) await this.db.membership.updateMany({ where: { userId, pondId, banned: false }, data: { approved: true } });
     return { ok: true };
   }
 

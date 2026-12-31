@@ -4,7 +4,12 @@ List<(String kind, List<String> actors)> groupNotices(List notices) {
   for (final n in notices) {
     groups.putIfAbsent('${n['kind']}', () => []).add('${n['actor']}');
   }
-  return [for (final e in groups.entries) (e.key, e.value)];
+  // Moderators first; the rest stay newest first.
+  return [
+    if (groups['mod'] case final mods?) ('mod', mods),
+    for (final e in groups.entries)
+      if (e.key != 'mod') (e.key, e.value)
+  ];
 }
 
 String actorsLine(List<String> actors) {

@@ -9,7 +9,7 @@ import { MeApi } from './me';
 import { TotpApi } from './totp';
 import { AccountApi, purge } from './account';
 import { AuthApi, ContentApi } from './api';
-import { Auth, Db, secret } from './core';
+import { Auth, Db, purgeMessages, secret } from './core';
 import { ChatApi, Live } from './chat';
 import { ModApi } from './mod';
 import { MediaApi } from './media';
@@ -35,6 +35,8 @@ async function start() {
   for (const name of ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
     await db.pond.upsert({ where: { name }, create: { name }, update: {} });
   await purge(db);
+  await purgeMessages(db);
+  setInterval(() => purgeMessages(db).catch(console.error), 10 * 60 * 1000);
   setInterval(() => purge(db).catch(console.error), 60 * 60 * 1000);
   app.get(Live).attach(app.getHttpServer());
   await app.listen(3000);

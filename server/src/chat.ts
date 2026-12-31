@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Auth, Db, str, userOf } from './core';
+import { Auth, Db, str, userOf, vanishAt } from './core';
 
 export const typingRoom = (data: string) => /^typing\|((?:pond|dm):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
@@ -75,9 +75,19 @@ export class ChatApi {
 
   @Get('chat/:room')
   async history(@Req() r: any, @Param('room') room: string) {
-    await this.access(r.userId, room);
+    const { ids, thread } = await this.access(r.userId, room);
+    const now = new Date();
+    await this.db.user.update({ where: { id: r.userId }, data: { lastSeenAt: now } });
+    if (thread?.accepted) {
+      const mine = thread.fromId === r.userId;
+      const before = mine ? thread.fromReadAt : thread.toReadAt;
+      const fresh = await this.db.message.count({ where: { room, authorId: { not: r.userId }, createdAt: before ? { gt: before } : undefined } });
+      await this.db.dmThread.update({ where: { id: thread.id }, data: mine ? { fromReadAt: now } : { toReadAt: now } });
+      // Only new reading is announced, so two open rooms do not reload each other forever.
+      if (fresh) this.live.push(ids.filter((x) => x !== r.userId), room);
+    }
     const rows = await this.db.message.findMany({
-      where: { room }, orderBy: { createdAt: 'desc' }, take: 100,
+      where: { room, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: 'desc' }, take: 100,
       include: { author: { select: { username: true } }, reactions: true },
     });
     return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt, edited: m.editedAt != null,
@@ -100,7 +110,8 @@ export class ChatApi {
     const to = b.replyTo ? await this.db.message.findFirst({
       where: { id: str(b.replyTo, 60), room }, include: { author: { select: { username: true } } } }) : null;
     const quote = to ? `${to.author.username}: ${to.text}`.slice(0, 120) : '';
-    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000), quote } });
+    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000), quote, expiresAt: vanishAt(thread?.vanishHours ?? 0) } });
+    await this.db.user.update({ where: { id: r.userId }, data: { lastSeenAt: new Date() } });
     this.live.push(ids, room);
     return { ok: true };
   }
@@ -168,6 +179,41 @@ export class ChatApi {
     });
     return rows.map((t) => ({ id: t.id, accepted: t.accepted, incoming: t.toId === r.userId,
       other: t.toId === r.userId ? t.from.username : t.to.username }));
+  }
+
+  /** What the other person allows us to see. Hiding your own also hides theirs from you. */
+  @Get('dms/:id/state')
+  async state(@Req() r: any, @Param('id') id: string) {
+    const { thread } = await this.access(r.userId, `dm:${id}`);
+    const mine = thread!.fromId === r.userId;
+    const [me, other] = await Promise.all([r.userId, mine ? thread!.toId : thread!.fromId]
+      .map((x) => this.db.user.findUniqueOrThrow({ where: { id: x } })));
+    const open = thread!.accepted;
+    return { vanishHours: thread!.vanishHours,
+      seen: open && !me.hideSeen && !other.hideSeen ? other.lastSeenAt : null,
+      read: open && !me.hideRead && !other.hideRead ? (mine ? thread!.toReadAt : thread!.fromReadAt) : null };
+  }
+
+  /** Either side of an accepted chat sets it; it applies to messages sent from now on. */
+  @Post('dms/:id/vanish')
+  async vanish(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const { ids, thread } = await this.access(r.userId, `dm:${id}`);
+    if (!thread!.accepted || ![0, 1, 24, 168].includes(b.hours)) throw new ForbiddenException();
+    await this.db.dmThread.update({ where: { id }, data: { vanishHours: b.hours } });
+    this.live.push(ids, `dm:${id}`);
+    return { ok: true };
+  }
+
+  @Get('chat-privacy')
+  async privacy(@Req() r: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    return { hideSeen: u.hideSeen, hideRead: u.hideRead };
+  }
+
+  @Post('chat-privacy')
+  async setPrivacy(@Req() r: any, @Body() b: any) {
+    await this.db.user.update({ where: { id: r.userId }, data: { hideSeen: b.hideSeen === true, hideRead: b.hideRead === true } });
+    return { ok: true };
   }
 
   @Post('dms/:username')

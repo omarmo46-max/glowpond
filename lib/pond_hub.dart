@@ -94,6 +94,17 @@ class _HubState extends State<PondHub> {
       child: SafeArea(child: i == null
           ? const Center(child: CupertinoActivityIndicator())
           : ListView(children: [
+              if (i['restricted'] == true && i['mayPost'] != true) ...[
+                text(t(context, 'Only approved members can post here. Everyone joined can comment.',
+                    'النشر هنا للأعضاء الموافق عليهم فقط. التعليق متاح لكل المنضمين.')),
+                if (i['asked'] == true)
+                  text(t(context, 'Your request is waiting.', 'طلبك في الانتظار.'))
+                else
+                  button(t(context, 'Ask to post', 'اطلب النشر'), () => sync(context, () async {
+                        await api('ponds/${widget.pond}/request', {});
+                        await load();
+                      })),
+              ],
               if ((i['minAge'] ?? 13) > 13)
                 text(t(context, 'Ages ${i['minAge']} and up can join and write here.', 'الانضمام والكتابة هنا من سن ${i['minAge']} فما فوق.')),
               if (left.isNotEmpty)
@@ -118,6 +129,22 @@ class _HubState extends State<PondHub> {
                   button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
                       () => edit('minGlow', t(context, 'Minimum Glow', 'أقل Glow'), '${i['minGlow']}')),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
+                  button(i['restricted'] == true ? t(context, 'Let everyone post', 'افتح النشر للكل') : t(context, 'Approved members only', 'النشر للموافق عليهم فقط'),
+                      () => save({'restricted': i['restricted'] != true})),
+                  for (final name in i['requests'] as List? ?? const [])
+                    CupertinoListTile(
+                        title: Text('$name'),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          for (final yes in [true, false])
+                            CupertinoButton(
+                                padding: const EdgeInsets.all(8),
+                                onPressed: () => sync(context, () async {
+                                      await api('ponds/${widget.pond}/requests', {'username': name, 'approve': yes});
+                                      await load();
+                                    }),
+                                child: Icon(yes ? CupertinoIcons.check_mark_circled : CupertinoIcons.xmark_circle,
+                                    semanticLabel: yes ? t(context, 'Approve', 'موافقة') : t(context, 'Decline', 'رفض'))),
+                        ])),
                   button('${t(context, 'Hide new scores', 'إخفاء الأصوات الجديدة')}: ${i['hideScoreHours']}h',
                       () => pickNumber('hideScoreHours', t(context, 'Hide scores for', 'إخفاء الأصوات لمدة'), {
                             0: t(context, 'Off', 'إيقاف'), 1: t(context, '1 hour', 'ساعة'),

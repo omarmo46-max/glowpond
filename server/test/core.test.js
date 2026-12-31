@@ -92,3 +92,12 @@ test('quiet hours, hidden scores, age, choices and keywords', () => {
   assert.equal(c.hasKeyword(['frog'], 'A FROG, again'), true);
   assert.equal(c.hasKeyword(['frog'], 'frogs'), false);
 });
+
+test('poll pictures and disappearing messages', () => {
+  const c = require('../dist/core');
+  const name = (x) => (x === 'ok' ? x : null);
+  assert.deepEqual(c.pollPictures(['ok', 'bad'], 2, name), ['ok', '']);
+  assert.throws(() => c.pollPictures(['ok'], 2, name));
+  assert.equal(c.vanishAt(0), null);
+  assert.equal(c.vanishAt(1, new Date(0)).getTime(), 3600000);
+});

@@ -287,6 +287,19 @@ Future<String?> uploadVideo() async {
   return data['name'];
 }
 
+/// A small square preview, for poll options.
+class PostThumb extends StatelessWidget {
+  const PostThumb(this.name, {super.key, this.label = ''});
+  final String name, label;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.network('$apiUrl/media/$name',
+            width: 56, height: 56, fit: BoxFit.cover, semanticLabel: label,
+            errorBuilder: (_, __, ___) => const SizedBox(width: 56, height: 56, child: Icon(CupertinoIcons.photo))),
+      );
+}
+
 class PostImage extends StatelessWidget {
   const PostImage(this.name, {super.key, this.alt = ''});
   final String name, alt;
@@ -338,7 +351,9 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..scoreHidden = p['scoreHidden'] == true
             ..flagged = p['flagged'] == true
             ..pollMulti = p['pollMulti'] == true
-            ..voters = p['voters'] ?? 0;
+            ..voters = p['voters'] ?? 0
+            ..series = p['series'] ?? ''
+            ..pollImages = List<String>.from(p['pollImages'] ?? []);
 
 /// Adds one author's posts to the store so votes and saves work on them.
 Future<void> loadAuthor(Store s, String name) async {
@@ -368,6 +383,14 @@ Future<void> _addPosts(Store s, List rows) async {
         for (final p in rows)
           if (!have.contains(p['id'])) parsePost(p, mine, saved, awarded, choices)
       ]));
+}
+
+/// Every post of one series, oldest first.
+Future<List<Post>> loadSeries(Store s, String author, String series) async {
+  if (online) {
+    await _addPosts(s, await api('posts?author=${Uri.encodeQueryComponent(author)}&series=${Uri.encodeQueryComponent(series)}') as List);
+  }
+  return s.posts.where((p) => p.author == author && p.series == series).toList()..sort((a, b) => b.age - a.age);
 }
 
 /// The next, older page of the feed.

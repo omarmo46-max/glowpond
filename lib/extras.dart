@@ -72,6 +72,8 @@ class Extras extends StatelessWidget {
                       alignment: AlignmentDirectional.centerStart, widthFactor: v,
                       child: ColoredBox(color: violet.withValues(alpha: mine.contains(i) ? .45 : .2))))),
               Padding(padding: const EdgeInsets.all(10), child: Row(children: [
+                if (i < post.pollImages.length && post.pollImages[i].isNotEmpty)
+                  Padding(padding: const EdgeInsetsDirectional.only(end: 10), child: PostThumb(post.pollImages[i], label: post.poll[i])),
                 Expanded(child: Text('${mine.contains(i) ? '✓ ' : ''}${post.poll[i]}')),
                 // Results show after voting or closing, unless sealed.
                 if (show) Text('${total == 0 ? 0 : (post.counts[i] * 100 / total).round()}%'),

@@ -88,6 +88,8 @@ class Post {
   bool scoreHidden = false, flagged = false, pollMulti = false;
   int voters = 0;
   final picking = <int>{}; // marked but not yet sent, in a multiple-choice poll
+  String series = '';
+  var pollImages = <String>[];
   var alts = <String>[]; // image descriptions, in display order
   String altAt(int i) => i < alts.length ? alts[i] : '';
   int get total => score + vote;

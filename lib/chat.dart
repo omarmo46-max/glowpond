@@ -65,6 +65,13 @@ class _ChatsState extends ConsumerState<Chats> {
               for (final p in s.joined)
                 CupertinoListTile(title: Text('p/$p'), trailing: const CupertinoListTileChevron(),
                     onTap: () => open('pond:$p', 'p/$p')),
+              if (online)
+                CupertinoListTile(
+                    leading: const Icon(CupertinoIcons.eye_slash),
+                    title: Text(t(context, 'Chat privacy', 'خصوصية الدردشة')),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: () => Navigator.of(context, rootNavigator: true)
+                        .push(CupertinoPageRoute<void>(builder: (_) => const ChatPrivacy()))),
               if (online) Padding(
                 padding: const EdgeInsets.all(12),
                 child: CupertinoTextField(
@@ -83,6 +90,55 @@ class _ChatsState extends ConsumerState<Chats> {
                   subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
                   onTap: () => open('dm:${d['id']}', d['other'], d),
                 ),
+            ])),
+    );
+  }
+}
+
+class ChatPrivacy extends StatefulWidget {
+  const ChatPrivacy({super.key});
+  @override
+  State<ChatPrivacy> createState() => _PrivacyState();
+}
+
+class _PrivacyState extends State<ChatPrivacy> {
+  Map? values;
+
+  Future<void> load() => sync(context, () async {
+        final r = await api('chat-privacy') as Map;
+        if (mounted) setState(() => values = r);
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = values;
+    return CupertinoPageScaffold(
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Chat privacy', 'خصوصية الدردشة'))),
+      child: SafeArea(child: v == null
+          ? Center(child: CupertinoButton(onPressed: load, child: Text(t(context, 'Load', 'تحميل'))))
+          : ListView(children: [
+              for (final e in {
+                'hideSeen': t(context, 'Hide my last seen', 'إخفاء آخر ظهوري'),
+                'hideRead': t(context, 'Hide read receipts', 'إخفاء قراءة الرسائل'),
+              }.entries)
+                CupertinoListTile(
+                    title: Text(e.value),
+                    trailing: CupertinoSwitch(
+                        value: v[e.key] == true,
+                        onChanged: (on) => sync(context, () async {
+                              final next = {...v, e.key: on};
+                              await api('chat-privacy', next);
+                              if (mounted) setState(() => values = next);
+                            }))),
+              Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(t(context, 'What you hide, you also stop seeing from others.', 'اللي تخفيه مش هتشوفه عند غيرك.'))),
             ])),
     );
   }
@@ -107,6 +163,35 @@ class _RoomState extends ConsumerState<Room> {
   var lastSignal = DateTime(0);
   var sending = false;
   String? pinned, find; // find is null while the search box is closed
+  DateTime? seen, readUntil, lastMine;
+  var vanishHours = 0;
+
+  String vanishName(BuildContext c, int h) => switch (h) {
+        0 => t(c, 'Off', 'إيقاف'),
+        1 => t(c, '1 hour', 'ساعة'),
+        24 => t(c, '1 day', 'يوم'),
+        _ => t(c, '1 week', 'أسبوع'),
+      };
+
+  Future<void> pickVanish() async {
+    final hours = await showCupertinoModalPopup<int>(
+        context: context,
+        builder: (c) => CupertinoActionSheet(
+              title: Text(t(c, 'Disappearing messages', 'الرسائل المختفية')),
+              message: Text(t(c, 'Applies to new messages, for both of you. Copies saved or forwarded stay.',
+                  'تسري على الرسائل الجديدة للطرفين. النسخ المحفوظة أو المعاد توجيهها تبقى.')),
+              actions: [
+                for (final h in [0, 1, 24, 168])
+                  CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, h), child: Text(vanishName(c, h))),
+              ],
+              cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+            ));
+    if (hours == null || !mounted) return;
+    await sync(context, () async {
+      await api('dms/${widget.dm?['id'] ?? widget.room.substring(3)}/vanish', {'hours': hours});
+      await load();
+    });
+  }
 
   Future<void> loadPin() async {
     try {
@@ -192,6 +277,19 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> load() => sync(context, () async {
         final r = await api('chat/${widget.room}') as List;
+        if (widget.room.startsWith('dm:')) {
+          final st = await api('dms/${widget.room.substring(3)}/state') as Map;
+          final me = ref.read(storeProvider).user;
+          final mine = [for (final m in r) if (m['author'] == me) m['at'] as String];
+          if (mounted) {
+            setState(() {
+              seen = DateTime.tryParse(st['seen'] ?? '')?.toLocal();
+              readUntil = DateTime.tryParse(st['read'] ?? '')?.toLocal();
+              lastMine = mine.isEmpty ? null : DateTime.tryParse(mine.first)?.toLocal();
+              vanishHours = st['vanishHours'];
+            });
+          }
+        }
         if (mounted) setState(() => editedIds = {for (final m in r) if (m['edited'] == true) m['id'] as String});
         if (mounted) setState(() => messages = [for (final m in r) (m['author'], m['text'], m['id'], m['quote'] ?? '', clock(m['at']), summary(m['reactions']))]);
       });
@@ -395,6 +493,16 @@ class _RoomState extends ConsumerState<Room> {
           if (request) action(t(context, 'Accept', 'قبول'), 'accept', false),
           action(t(context, 'Block', 'حظر'), 'block', true),
         ]),
+        if (online && widget.room.startsWith('dm:') && !request) ...[
+          if (seen != null)
+            Text('${t(context, 'Last seen', 'آخر ظهور')} ${seen.toString().substring(0, 16)}',
+                style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+          CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: pickVanish,
+              child: Text('⏳ ${t(context, 'Disappearing', 'الاختفاء')}: ${vanishName(context, vanishHours)}',
+                  style: const TextStyle(fontSize: 13))),
+        ],
         Expanded(child: messages.isEmpty
             ? const Center(child: Bloop(mood: Mood.sleepy))
             : ListView(reverse: true, padding: const EdgeInsets.all(12), children: [
@@ -431,6 +539,8 @@ class _RoomState extends ConsumerState<Room> {
                     ),
                   ),
               ])),
+        if (lastMine != null && readUntil != null && !readUntil!.isBefore(lastMine!))
+          Text(t(context, 'Read ✓✓', 'تمت القراءة ✓✓'), style: const TextStyle(fontSize: 12, color: teal)),
         if (typist != null) const BloopArt('typing', size: 56),
         if (typist != null) TypingBubbles(typist!),
         if (replying != null)
