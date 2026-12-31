@@ -103,9 +103,15 @@ class Store extends ChangeNotifier {
   final reports = <Post, String>{};
   final notes = <String>[];
   Iterable<Post> get visible => posts.where(
-      (p) => p.removed == null && !hidden.contains(p) && !hiddenIds.contains(p.id) && !blocked.contains(p.author));
+      (p) => p.removed == null && !hidden.contains(p) && !hiddenIds.contains(p.id) && !blocked.contains(p.author) && !isMuted(p.text));
   var ponds = <String, String>{for (final p in ['gaming', 'food', 'cats', 'anime', 'music', 'tech']) p: ''};
   final favs = <String>{};
+  final muted = <String>{}; // words
+  final days = <String>{}; // days the app was opened
+  bool isMuted(String text) {
+    final lower = text.toLowerCase();
+    return muted.any(lower.contains);
+  }
   final recent = <String>[];
   var bots = <String>{};
   bool offline = false; // the last load never reached the server

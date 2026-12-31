@@ -1,3 +1,4 @@
+import 'words.dart';
 import 'dart:async';
 import 'welcome.dart';
 import 'packs.dart';
@@ -213,6 +214,14 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
+          CupertinoListTile(
+              title: Text(t(context, 'Muted words', 'الكلمات المكتومة')),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => Navigator.of(context, rootNavigator: true)
+                  .push(CupertinoPageRoute<void>(builder: (_) => const MutedWords()))),
+          CupertinoListTile(
+              title: Text(t(context, 'Daily streak', 'أيامك المتتالية')),
+              trailing: Text('🔥 ${streak(ref.watch(storeProvider).days, DateTime.now())}')),
           if (ref.watch(storeProvider).user != null)
             CupertinoListTile(
                 title: Text(t(context, 'My page', 'صفحتي')),

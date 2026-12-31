@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'models.dart';
+import 'words.dart';
 import 'sounds.dart';
 import 'theme.dart';
 
@@ -13,19 +14,31 @@ Future<void> keepSettings(ProviderContainer box) async {
   // Favorite and recent stickers.
   final store = box.read(storeProvider);
   final written = <String, String>{};
-  final lists = <String, Iterable<String>>{'favs': store.favs, 'recent': store.recent};
+  final lists = <String, Iterable<String>>{'favs': store.favs, 'recent': store.recent, 'muted': store.muted, 'days': store.days};
   try {
     for (final key in lists.keys) {
       final saved = await _vault.read(key: 'set_$key');
       if (saved == null || saved.isEmpty) continue;
       written[key] = saved;
-      key == 'favs' ? store.favs.addAll(saved.split(',')) : store.recent.addAll(saved.split(','));
+      final target = lists[key]!;
+      if (target is Set<String>) {
+        target.addAll(saved.split(','));
+      } else {
+        store.recent.addAll(saved.split(','));
+      }
     }
   } catch (e) {
     debugPrint('$e');
   }
   box.listen(storeProvider, (_, __) async {
-    for (final MapEntry(:key, :value) in lists.entries) {
+    // Today counts for the streak; only the last 400 days are kept.
+  Future<void>.microtask(() => store.change(() {
+        store.days.add(dayKey(DateTime.now()));
+        while (store.days.length > 400) {
+          store.days.remove(store.days.reduce((a, b) => a.compareTo(b) < 0 ? a : b));
+        }
+      }));
+  for (final MapEntry(:key, :value) in lists.entries) {
       final now = value.join(',');
       if (written[key] == now) continue;
       written[key] = now;

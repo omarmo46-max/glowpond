@@ -501,7 +501,7 @@ class _PostPageState extends ConsumerState<PostPage> {
       });
 
   List<Widget> tree(List<Comment> list, int depth) => [
-        for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author))) ...[
+        for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author) && !ref.read(storeProvider).isMuted(c.text))) ...[
           Padding(
             padding: EdgeInsetsDirectional.only(start: min(depth, 4) * 18, top: 12),
             child: GestureDetector(

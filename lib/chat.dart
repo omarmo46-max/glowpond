@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api.dart';
 import 'bloop.dart';
 import 'loading.dart';
+import 'links.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'saved.dart';
@@ -387,6 +388,7 @@ class _RoomState extends ConsumerState<Room> {
                             Sticker(m.$2.substring(1, m.$2.length - 1), size: 140),
                           ] else
                             Text(m.$1 == me ? m.$2 : '${m.$1}: ${m.$2}'),
+                          if (hasShortLink(m.$2)) const LinkWarning(),
                           if (m.$6.isNotEmpty) Text(m.$6, style: const TextStyle(fontSize: 15)),
                           Text(m.$5, style: const TextStyle(fontSize: 10, color: CupertinoColors.systemGrey)),
                         ]),
