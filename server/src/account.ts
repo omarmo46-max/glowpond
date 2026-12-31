@@ -15,18 +15,6 @@ export const purge = (db: Db) => db.user.deleteMany({ where: { deleteAt: { lte: 
 export class AccountApi {
   constructor(private db: Db) {}
 
-  /** Needs the current password, and ends every other session. */
-  @Post('password')
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async password(@Req() r: any, @Body() b: any) {
-    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
-    const next = str(b.password, 128, 8);
-    // 400, not 401: the app signs the person out on 401.
-    if (!(await argon2.verify(u.password, str(b.current, 128)))) throw new BadRequestException('The current password is wrong');
-    const saved = await this.db.user.update({ where: { id: u.id }, data: { password: await argon2.hash(next), tokenVersion: { increment: 1 } } });
-    return session(u.id, saved.tokenVersion);
-  }
-
   @Get('export')
   export(@Req() r: any) {
     return this.db.user.findUniqueOrThrow({

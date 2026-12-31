@@ -361,9 +361,3 @@ Future<void> changePassword(String current, String next) async {
   final r = await api('account/password', {'current': current, 'next': next});
   await _vault.write(key: 'token', value: r['token']);
 }
-
-/// Keeps this device signed in with the new token.
-Future<void> changePassword(String current, String password) async {
-  final r = await api('account/password', {'current': current, 'password': password});
-  await _vault.write(key: 'token', value: r['token']);
-}
