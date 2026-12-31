@@ -5,9 +5,9 @@ import { Auth, Db, glowOf, notify, str } from './core';
 const GIFTS: [string, string, number][] = [
   ['rose', '🌹', 0], ['tulip', '🌷', 0], ['daisy', '🌼', 0],
   ['sunflower', '🌻', 10], ['blossom', '🌸', 10], ['bear_brown', '🧸', 10],
-  ['hibiscus', '🌺', 50], ['bouquet', '💐', 50], ['bear_pink', '🧸', 50], ['chocolate', '🍫', 50], ['balloon', '🎈', 50],
-  ['lotus', '🪷', 200], ['bear_blue', '🧸', 200], ['bear_violet', '🧸', 200], ['cake', '🎂', 200],
-  ['bear_gold', '🧸', 1000], ['crown', '👑', 1000], ['diamond', '💎', 1000],
+  ['hibiscus', '🌺', 50], ['bouquet', '💐', 50], ['bear_pink', '🧸', 50], ['chocolate', '🍫', 50], ['balloon', '🎈', 50], ['giftbox', '🎁', 10], ['perfume', '🧴', 50], ['star', '⭐', 50],
+  ['lotus', '🪷', 200], ['bear_blue', '🧸', 200], ['bear_violet', '🧸', 200], ['cake', '🎂', 200], ['ring', '💍', 200], ['necklace', '📿', 200],
+  ['bear_gold', '🧸', 1000], ['crown', '👑', 1000], ['diamond', '💎', 1000], ['swan', '🦢', 1000],
 ];
 
 @Controller('gifts')
@@ -19,12 +19,13 @@ export class GiftApi {
   async list(@Req() r: any, @Param('username') username: string) {
     const u = await this.db.user.findUnique({ where: { username } });
     if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
-    const [glow, got] = await Promise.all([
+    const [glow, got, last] = await Promise.all([
       glowOf(this.db, r.userId),
       this.db.gift.groupBy({ by: ['gift'], where: { toId: u.id }, _count: { _all: true } }),
+      this.db.gift.findMany({ where: { toId: u.id, from: { deleteAt: null, pausedAt: null } }, orderBy: { createdAt: 'desc' }, take: 20, select: { gift: true, from: { select: { username: true } } } }),
     ]);
     const count = new Map(got.map((g) => [g.gift, g._count._all]));
-    return { glow, gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
+    return { glow, recent: last.map((g) => ({ gift: g.gift, from: g.from.username })), gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
   }
 
   @Post(':username')

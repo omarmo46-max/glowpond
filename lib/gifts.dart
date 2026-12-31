@@ -10,8 +10,56 @@ const _names = {
   'chocolate': ('Chocolate', 'شوكولاتة'), 'balloon': ('Balloon', 'بالونة'), 'lotus': ('Lotus', 'لوتس'),
   'bear_blue': ('Blue bear', 'دبدوب أزرق'), 'bear_violet': ('Violet bear', 'دبدوب بنفسجي'), 'cake': ('Cake', 'تورتة'),
   'bear_gold': ('Golden bear', 'دبدوب دهبي'), 'crown': ('Crown', 'تاج'), 'diamond': ('Diamond', 'ماسة'),
+  'perfume': ('Perfume', 'برفان'), 'ring': ('Ring', 'خاتم'), 'necklace': ('Necklace', 'عقد لولي'),
+  'giftbox': ('Gift box', 'علبة هدية'), 'star': ('Star', 'نجمة'), 'swan': ('Crystal swan', 'بجعة كريستال'),
 };
-const _tints = {'bear_brown': Color(0xFF8D6E63), 'bear_pink': pink, 'bear_blue': Color(0xFF42A5F5), 'bear_violet': violet, 'bear_gold': yellow};
+
+Widget _art(String id, double size) => Image.asset('assets/art/gifts/$id.webp',
+    width: size, height: size, semanticLabel: _names[id]?.$1, errorBuilder: (c, e, s) => Text('🎁', style: TextStyle(fontSize: size * .6)));
+
+String _label(BuildContext c, String id) => t(c, _names[id]?.$1 ?? id, _names[id]?.$2 ?? id);
+
+/// Received gifts and latest senders, shown on the profile. Hidden when there are none.
+class GiftShelf extends StatefulWidget {
+  const GiftShelf(this.name, {super.key});
+  final String name;
+  @override
+  State<GiftShelf> createState() => _GiftShelfState();
+}
+
+class _GiftShelfState extends State<GiftShelf> {
+  List got = [], recent = [];
+
+  Future<void> load() async {
+    try {
+      final data = await api('gifts/${widget.name}');
+      if (!mounted) return;
+      setState(() {
+        got = (data['gifts'] as List).where((g) => g['received'] > 0).toList();
+        recent = data['recent'] as List;
+      });
+    } catch (_) {
+      // The profile still works without the shelf.
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  Widget build(BuildContext context) => got.isEmpty
+      ? const SizedBox.shrink()
+      : Column(children: [
+          Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 8, children: [
+            for (final g in got) Column(mainAxisSize: MainAxisSize.min, children: [_art(g['id'], 56), Text('× ${g['received']}', style: const TextStyle(fontSize: 11))]),
+          ]),
+          for (final r in recent.take(3))
+            Text('${r['from']} · ${_label(context, r['gift'])}', style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+        ]);
+}
 
 class GiftsPage extends StatefulWidget {
   const GiftsPage(this.name, {super.key, required this.own});
@@ -38,6 +86,17 @@ class _GiftsPageState extends State<GiftsPage> {
 
   Future<void> send(String id) async {
     if (busy) return;
+    final yes = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (d) => CupertinoAlertDialog(
+              title: Text('${_label(d, id)} ← ${widget.name}'),
+              content: _art(id, 110),
+              actions: [
+                CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
+                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Send', 'ابعت'))),
+              ],
+            ));
+    if (yes != true || !mounted) return;
     setState(() => busy = true);
     await sync(context, () async {
       await api('gifts/${widget.name}', {'gift': id});
@@ -63,10 +122,7 @@ class _GiftsPageState extends State<GiftsPage> {
                           padding: const EdgeInsets.all(4),
                           onPressed: widget.own || g['locked'] || busy ? null : () => send(g['id']),
                           child: Column(children: [
-                            Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(shape: BoxShape.circle, color: (_tints[g['id']] ?? teal).withOpacity(.25)),
-                                child: Text(g['emoji'], style: const TextStyle(fontSize: 36))),
+                            Opacity(opacity: !widget.own && g['locked'] ? .35 : 1, child: _art(g['id'], 72)),
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
                                 !widget.own && g['locked']

@@ -26,6 +26,7 @@ flutter:
     - assets/stickers/
     - assets/art/
     - assets/art/f/
+    - assets/art/gifts/
     - assets/sounds/
 
 # After `flutter create`, run: dart run flutter_launcher_icons
