@@ -15,6 +15,7 @@ import 'effects.dart';
 import 'extras.dart';
 import 'game.dart';
 import 'me.dart';
+import 'links.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'profile.dart';
@@ -488,6 +489,10 @@ class _PostPageState extends ConsumerState<PostPage> {
                 }),
                 if ((widget.post.flair == 'AMA' && c.author == widget.post.author) || folded.contains(c))
                   Text('${widget.post.flair == 'AMA' && c.author == widget.post.author ? 'AMA host' : ''}${folded.contains(c) ? '  [+]' : ''}', style: const TextStyle(color: violet)),
+                if (c.author == widget.post.author && widget.post.flair != 'AMA')
+                  Text(t(context, 'Post author', 'صاحب المنشور'),
+                      style: const TextStyle(color: yellow, fontSize: 12, fontWeight: FontWeight.w700)),
+                if (!folded.contains(c) && !c.deleted && hasShortLink(c.text)) const LinkWarning(),
                 if (!folded.contains(c))
                   c.deleted ? Text(t(context, '[deleted]', '[محذوف]')) : FxText(c.text, c.fx),
                 if (!folded.contains(c) && !c.deleted && c.edited)
