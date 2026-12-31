@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
 import 'progress.dart';
@@ -19,25 +21,54 @@ Widget _art(String id, double size) => Image.asset('assets/art/gifts/$id.webp',
 
 String _label(BuildContext c, String id) => t(c, _names[id]?.$1 ?? id, _names[id]?.$2 ?? id);
 
-/// Received gifts and latest senders, shown on the profile. Hidden when there are none.
+/// A gentle float for gifts on display. Still when the system asks for less motion.
+class _Float extends StatefulWidget {
+  const _Float({required this.phase, required this.child});
+  final double phase;
+  final Widget child;
+  @override
+  State<_Float> createState() => _FloatState();
+}
+
+class _FloatState extends State<_Float> with SingleTickerProviderStateMixin {
+  late final c = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.disableAnimationsOf(context) ? c.stop() : c.repeat();
+  }
+
+  @override
+  void dispose() {
+    c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: c,
+      child: widget.child,
+      builder: (_, child) => Transform.translate(offset: Offset(0, 3 * sin((c.value + widget.phase) * 2 * pi)), child: child));
+}
+
+/// One small row on the profile; tapping it opens the gifts page. Hidden when empty.
 class GiftShelf extends StatefulWidget {
-  const GiftShelf(this.name, {super.key});
+  const GiftShelf(this.name, {super.key, required this.onOpen});
   final String name;
+  final VoidCallback onOpen;
   @override
   State<GiftShelf> createState() => _GiftShelfState();
 }
 
 class _GiftShelfState extends State<GiftShelf> {
-  List got = [], recent = [];
+  List got = [];
 
   Future<void> load() async {
     try {
       final data = await api('gifts/${widget.name}');
       if (!mounted) return;
-      setState(() {
-        got = (data['gifts'] as List).where((g) => g['received'] > 0).toList();
-        recent = data['recent'] as List;
-      });
+      setState(() => got = (data['gifts'] as List).where((g) => g['received'] > 0).toList());
     } catch (_) {
       // The profile still works without the shelf.
     }
@@ -50,32 +81,131 @@ class _GiftShelfState extends State<GiftShelf> {
   }
 
   @override
-  Widget build(BuildContext context) => got.isEmpty
-      ? const SizedBox.shrink()
-      : Column(children: [
-          Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 8, children: [
-            for (final g in got) Column(mainAxisSize: MainAxisSize.min, children: [_art(g['id'], 56), Text('× ${g['received']}', style: const TextStyle(fontSize: 11))]),
-          ]),
-          for (final r in recent.take(3))
-            Text('${r['from']} · ${_label(context, r['gift'])}', style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
-        ]);
+  Widget build(BuildContext context) {
+    if (got.isEmpty) return const SizedBox.shrink();
+    final total = got.fold<int>(0, (n, g) => n + (g['received'] as int));
+    return CupertinoButton(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        onPressed: widget.onOpen,
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          // The rarest gifts come last in the server's list, so show those first.
+          for (final (i, g) in got.reversed.take(5).indexed)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: _Float(phase: i / 5, child: _art(g['id'], 36))),
+          const SizedBox(width: 8),
+          Text('$total ›', style: const TextStyle(fontSize: 14)),
+        ]));
+  }
+}
+
+/// Plays each newly received gift once, wherever the receiver is in the app.
+class GiftArrivals extends StatefulWidget {
+  const GiftArrivals({super.key, required this.child});
+  final Widget child;
+  @override
+  State<GiftArrivals> createState() => _ArrivalsState();
+}
+
+class _ArrivalsState extends State<GiftArrivals> with WidgetsBindingObserver {
+  Timer? timer;
+  var showing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!online) return;
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => check());
+    timer = Timer.periodic(const Duration(seconds: 30), (_) => check());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) check();
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> check() async {
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (showing || !mounted || (life != null && life != AppLifecycleState.resumed)) return;
+    showing = true;
+    try {
+      final fresh = await api('gifts/me/new') as List;
+      if (fresh.isNotEmpty && mounted) {
+        await showCupertinoDialog<void>(context: context, barrierDismissible: true, builder: (_) => _Arrival(fresh));
+        await api('gifts/me/seen', {'before': fresh.first['at']});
+      }
+    } catch (_) {
+      // Signed out or offline: the next check tries again.
+    } finally {
+      showing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The gift drops in, wobbles for a moment, then floats.
+class _Arrival extends StatelessWidget {
+  const _Arrival(this.gifts);
+  final List gifts;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = gifts.first;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return CupertinoAlertDialog(
+      title: Text(t(context, '${g['from']} sent you a gift', '${g['from']} بعتلك هدية')),
+      content: Column(children: [
+        const SizedBox(height: 12),
+        TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: still ? Duration.zero : const Duration(milliseconds: 2400),
+            builder: (_, v, child) => Transform.translate(
+                offset: Offset(0, -90 * (1 - Curves.bounceOut.transform((v * 2).clamp(0.0, 1.0)))),
+                child: Transform.rotate(
+                    angle: .22 * sin(v * 8 * pi) * (1 - v),
+                    child: Transform.scale(scale: .4 + .6 * Curves.easeOutBack.transform(v.clamp(0.0, 1.0)), child: child))),
+            child: _Float(phase: 0, child: _art(g['gift'], 130))),
+        const SizedBox(height: 8),
+        Text(_label(context, g['gift'])),
+        if (gifts.length > 1) Text(t(context, 'and more in your gifts', 'وفي هدايا تانية في صفحة هداياك')),
+      ]),
+      actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(t(context, 'Lovely', 'تسلم')))],
+    );
+  }
 }
 
 class GiftsPage extends StatefulWidget {
-  const GiftsPage(this.name, {super.key, required this.own});
+  const GiftsPage(this.name, {super.key, required this.own, this.send = false});
   final String name;
-  final bool own;
+  final bool own, send;
   @override
   State<GiftsPage> createState() => _GiftsPageState();
 }
 
 class _GiftsPageState extends State<GiftsPage> {
   List? gifts;
+  List recent = [];
   bool busy = false;
+  late bool sending = widget.send;
 
   Future<void> load() => sync(context, () async {
         final data = await api('gifts/${widget.name}');
-        if (mounted) setState(() => gifts = data['gifts'] as List);
+        if (mounted) {
+          setState(() {
+            gifts = data['gifts'] as List;
+            recent = data['recent'] as List;
+          });
+        }
       });
 
   @override
@@ -108,10 +238,21 @@ class _GiftsPageState extends State<GiftsPage> {
   @override
   Widget build(BuildContext context) {
     final all = gifts;
-    final shown = all == null ? [] : (widget.own ? all.where((g) => g['received'] > 0).toList() : all);
+    final shown = all == null ? [] : (!sending ? all.where((g) => g['received'] > 0).toList() : all);
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Gifts', 'الهدايا'))),
-      child: SafeArea(
+      child: SafeArea(child: Column(children: [
+        if (!widget.own)
+          Padding(
+              padding: const EdgeInsets.all(10),
+              child: CupertinoSlidingSegmentedControl<bool>(
+                  groupValue: sending,
+                  onValueChanged: (v) => setState(() => sending = v ?? false),
+                  children: {
+                    false: Text(t(context, 'Received', 'المستلمة')),
+                    true: Text(t(context, 'Send a gift', 'ابعت هدية')),
+                  })),
+        Expanded(
           child: all == null
               ? Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
               : shown.isEmpty
@@ -120,12 +261,12 @@ class _GiftsPageState extends State<GiftsPage> {
                       for (final g in shown)
                         CupertinoButton(
                           padding: const EdgeInsets.all(4),
-                          onPressed: widget.own || g['locked'] || busy ? null : () => send(g['id']),
+                          onPressed: !sending || g['locked'] || busy ? null : () => send(g['id']),
                           child: Column(children: [
-                            Opacity(opacity: !widget.own && g['locked'] ? .35 : 1, child: _art(g['id'], 72)),
+                            Opacity(opacity: sending && g['locked'] ? .35 : 1, child: _art(g['id'], 72)),
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
-                                !widget.own && g['locked']
+                                sending && g['locked']
                                     ? '🔒 ${levels.lastWhere((l) => g['need'] >= l.$1).$2} · ${g['need']} Glow'
                                     : '× ${g['received']}',
                                 textAlign: TextAlign.center,
@@ -133,6 +274,12 @@ class _GiftsPageState extends State<GiftsPage> {
                           ]),
                         ),
                     ])),
+        if (!sending && recent.isNotEmpty)
+          Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(recent.take(3).map((r) => '${r['from']} · ${_label(context, r['gift'])}').join('\n'),
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey))),
+      ])),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
+import 'gifts.dart';
 import 'admin.dart';
 import 'api.dart';
 import 'blocked.dart';
@@ -160,7 +161,9 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int i = 0;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => GiftArrivals(child: layout(context));
+
+  Widget layout(BuildContext context) {
     final items = [
       (CupertinoIcons.house_fill, t(context, 'Home', 'الرئيسية')),
       (CupertinoIcons.search, t(context, 'Search', 'بحث')),

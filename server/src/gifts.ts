@@ -15,6 +15,25 @@ const GIFTS: [string, string, number][] = [
 export class GiftApi {
   constructor(private db: Db) {}
 
+  /** Gifts that arrived and were not shown to their receiver yet. */
+  @Get('me/new')
+  async fresh(@Req() r: any) {
+    const rows = await this.db.gift.findMany({
+      where: { toId: r.userId, seenAt: null, from: { deleteAt: null, pausedAt: null } },
+      orderBy: { createdAt: 'desc' }, take: 6, select: { gift: true, createdAt: true, from: { select: { username: true } } },
+    });
+    return rows.map((g) => ({ gift: g.gift, from: g.from.username, at: g.createdAt }));
+  }
+
+  /** Marks everything up to the newest gift shown, so a later one still plays. */
+  @Post('me/seen')
+  async seen(@Req() r: any, @Body() b: any) {
+    const before = new Date(str(b.before, 40));
+    if (isNaN(before.getTime())) throw new BadRequestException('Bad date');
+    await this.db.gift.updateMany({ where: { toId: r.userId, seenAt: null, createdAt: { lte: before } }, data: { seenAt: new Date() } });
+    return { ok: true };
+  }
+
   @Get(':username')
   async list(@Req() r: any, @Param('username') username: string) {
     const u = await this.db.user.findUnique({ where: { username } });

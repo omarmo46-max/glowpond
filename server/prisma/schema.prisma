@@ -337,6 +337,7 @@ model Gift {
   toId      String
   gift      String
   createdAt DateTime @default(now())
+  seenAt    DateTime? // when the receiver saw it arrive
   from      User     @relation("giftFrom", fields: [fromId], references: [id], onDelete: Cascade)
   to        User     @relation("giftTo", fields: [toId], references: [id], onDelete: Cascade)
 

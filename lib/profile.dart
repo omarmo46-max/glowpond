@@ -55,6 +55,11 @@ class _UserPageState extends ConsumerState<UserPage> {
   Map info = {};
   int giftVisit = 0;
 
+  Future<void> openGifts(String name, bool own, {bool send = false}) async {
+    await Navigator.push(context, CupertinoPageRoute<void>(builder: (_) => GiftsPage(name, own: own, send: send)));
+    if (mounted) setState(() => giftVisit++);
+  }
+
   Future<void> load() => sync(context, () async {
         final data = await api('users/${widget.name}');
         if (!mounted) return;
@@ -103,13 +108,10 @@ class _UserPageState extends ConsumerState<UserPage> {
                 child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'])))))),
         const SizedBox(height: 8),
         Text('${level.$2} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
-        if (online && info.isNotEmpty) GiftShelf(name, key: ValueKey('$name-$giftVisit')),
+        if (online && info.isNotEmpty) GiftShelf(name, key: ValueKey('$name-$giftVisit'), onOpen: () => openGifts(name, own)),
         if (online && info.isNotEmpty)
           CupertinoButton(
-              onPressed: () async {
-                await Navigator.push(context, CupertinoPageRoute(builder: (_) => GiftsPage(name, own: own)));
-                if (mounted) setState(() => giftVisit++);
-              },
+              onPressed: () => openGifts(name, own, send: !own),
               child: Text(own ? t(context, '🎁 My gifts', '🎁 هداياي') : t(context, '🎁 Send a gift', '🎁 ابعت هدية'))),
         if ((info['bio'] ?? '') != '') Text(info['bio'], textAlign: TextAlign.center),
         if (info.isNotEmpty)
