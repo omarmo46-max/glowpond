@@ -37,6 +37,7 @@ model User {
   quietTo     Int?
   keywords    String[]  @default([])
   status      String    @default("")
+  suspendedAt DateTime?
   renamedAt   DateTime?
   dmPolicy    String    @default("all") // all, following, none
   resetCode    ResetCode?
@@ -402,4 +403,12 @@ model ContestEntry {
   postId    String
   contest   Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
   @@id([contestId, userId])
+}
+
+model ClientError {
+  id        String   @id @default(cuid())
+  message   String
+  stack     String
+  platform  String
+  createdAt DateTime @default(now())
 }

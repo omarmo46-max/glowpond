@@ -17,6 +17,7 @@ export async function userOf(db: Db, token: string, device = ''): Promise<string
   const p = jwt.verify(token, secret()) as jwt.JwtPayload;
   const u = p.sub ? await db.user.findUnique({ where: { id: p.sub } }) : null;
   if (!u || (p.v ?? 0) !== u.tokenVersion) throw new Error('Session ended');
+  if (u.suspendedAt) throw new Error('Account suspended');
   // Tokens made before sessions were listed have no sid and stay valid until they expire.
   if (p.sid) {
     const old = await db.session.findUnique({ where: { id: p.sid } });

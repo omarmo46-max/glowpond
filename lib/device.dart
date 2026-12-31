@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'feed.dart';
+import 'models.dart';
 import 'motion.dart';
 import 'theme.dart';
 

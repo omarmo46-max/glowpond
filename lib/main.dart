@@ -11,6 +11,7 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
 import 'device.dart';
+import 'errors.dart';
 import 'email.dart';
 import 'extras_pages.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
   final box = ProviderContainer();
   await keepSettings(box);
   await initPacks();
+  reportErrors();
   runApp(UncontrolledProviderScope(container: box, child: const GlowpondApp()));
 }
 
