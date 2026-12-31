@@ -63,6 +63,8 @@ model User {
   followedPosts PostFollow[]
   postRequests PostRequest[]
   sessions     Session[]
+  pondInvites  PondInvite[]
+  profileView  String    @default("all") // who sees profile details: all, following, none
 }
 model Pond {
   name    String       @id
@@ -76,6 +78,8 @@ model Pond {
   hideScoreHours Int @default(0)
   minAge     Int     @default(13)
   restricted Boolean @default(false)
+  private    Boolean @default(false) // only members can read
+  invites    PondInvite[]
   approval   Boolean @default(false) // member posts wait for a moderator
   requests   PostRequest[]
   blockedWords String[] @default([])
@@ -343,4 +347,13 @@ model Gift {
 
   @@index([toId])
   @@index([fromId, createdAt])
+}
+
+model PondInvite {
+  userId    String
+  pondId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pond      Pond     @relation(fields: [pondId], references: [name], onDelete: Cascade)
+  @@id([userId, pondId])
 }

@@ -108,13 +108,41 @@ class _UserPageState extends ConsumerState<UserPage> {
                 child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'])))))),
         const SizedBox(height: 8),
         Text('${level.$2} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
-        if (online && info.isNotEmpty) GiftShelf(name, key: ValueKey('$name-$giftVisit'), onOpen: () => openGifts(name, own)),
+        if (online && info.isNotEmpty && info['limited'] != true) GiftShelf(name, key: ValueKey('$name-$giftVisit'), onOpen: () => openGifts(name, own)),
         if (online && info.isNotEmpty)
           CupertinoButton(
               onPressed: () => openGifts(name, own, send: !own),
               child: Text(own ? t(context, '🎁 My gifts', '🎁 هداياي') : t(context, '🎁 Send a gift', '🎁 ابعت هدية'))),
+        if (info['limited'] == true)
+          Padding(padding: const EdgeInsets.all(8), child: Text(
+              t(context, 'This person limits who sees their details.', 'صاحب الحساب محدد مين يشوف تفاصيله.'), textAlign: TextAlign.center)),
+        if (online && own && info.isNotEmpty)
+          CupertinoListTile(
+              title: Text(t(context, 'Who sees my profile details', 'مين يشوف تفاصيل صفحتي')),
+              additionalInfo: Text({
+                'all': t(context, 'Everyone', 'الكل'),
+                'following': t(context, 'People I follow', 'اللي بتابعهم'),
+                'none': t(context, 'Only me', 'أنا بس'),
+              }[info['profileView']] ?? ''),
+              onTap: () async {
+                final view = await showCupertinoModalPopup<String>(
+                    context: context,
+                    builder: (c) => CupertinoActionSheet(actions: [
+                          for (final (value, label) in [
+                            ('all', t(c, 'Everyone', 'الكل')),
+                            ('following', t(c, 'People I follow', 'اللي بتابعهم')),
+                            ('none', t(c, 'Only me', 'أنا بس')),
+                          ])
+                            CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, value), child: Text(label)),
+                        ]));
+                if (view == null || !context.mounted) return;
+                await sync(context, () async {
+                  await api('me/profile-view', {'view': view});
+                  await load();
+                });
+              }),
         if ((info['bio'] ?? '') != '') Text(info['bio'], textAlign: TextAlign.center),
-        if (info.isNotEmpty)
+        if (info.isNotEmpty && info['limited'] != true)
           Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
               '${t(context, 'Joined', 'انضم')} ${info['joined'].toString().substring(0, 10)}', textAlign: TextAlign.center),
         if ((info['status'] ?? '') != '') Text('💬 ${info['status']}', textAlign: TextAlign.center),

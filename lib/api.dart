@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'models.dart';
+import 'theme.dart';
 
 /// Empty API_URL means demo mode with local data only.
 const apiUrl = String.fromEnvironment('API_URL');
@@ -313,9 +315,26 @@ class PostImage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Image.network('$apiUrl/media/$name',
-              height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: alt.isEmpty ? 'Post image' : alt,
-              errorBuilder: (_, __, ___) => const SizedBox(height: 60, child: Icon(CupertinoIcons.photo))),
+          child: Stack(children: [
+            Image.network('$apiUrl/media/$name',
+                height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: alt.isEmpty ? 'Post image' : alt,
+                errorBuilder: (_, __, ___) => const SizedBox(height: 60, width: double.infinity, child: Icon(CupertinoIcons.photo))),
+            // Opens the full picture in the device browser, which can save it.
+            PositionedDirectional(
+                top: 6,
+                end: 6,
+                child: CupertinoButton(
+                    padding: const EdgeInsets.all(10),
+                    color: const Color(0x99000000),
+                    borderRadius: BorderRadius.circular(22),
+                    onPressed: () => sync(context, () async {
+                          if (!await launchUrl(Uri.parse('$apiUrl/media/$name'), mode: LaunchMode.externalApplication)) {
+                            throw Exception('Could not open the picture');
+                          }
+                        }),
+                    child: Icon(CupertinoIcons.arrow_down_to_line, size: 20, color: CupertinoColors.white,
+                        semanticLabel: t(context, 'Download picture', 'تنزيل الصورة')))),
+          ]),
         ),
       );
 }

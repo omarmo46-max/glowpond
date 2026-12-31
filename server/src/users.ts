@@ -1,5 +1,15 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, str } from './core';
+import { Auth, Db, str, viewer } from './core';
+
+/** A block in either direction hides details; otherwise the owner's choice decides. */
+export async function maySee(db: Db, viewerId: string, owner: { id: string; username: string; profileView: string }) {
+  if (viewerId === owner.id) return true;
+  const me = viewerId ? await db.user.findUnique({ where: { id: viewerId } }) : null;
+  if (me && (await db.block.count({ where: { OR: [{ blockerId: me.id, blocked: owner.username }, { blockerId: owner.id, blocked: me.username }] } }))) return false;
+  if (owner.profileView === 'all') return true;
+  if (owner.profileView !== 'following' || !me) return false;
+  return !!(await db.follow.count({ where: { followerId: owner.id, followed: me.username } }));
+}
 
 @Controller()
 export class UsersApi {
@@ -7,9 +17,13 @@ export class UsersApi {
 
   /** Public fields only: never email or birth date. */
   @Get('users/:name')
-  async profile(@Param('name') name: string) {
+  async profile(@Req() r: any, @Param('name') name: string) {
     const u = await this.db.user.findUnique({ where: { username: name.toLowerCase() } });
     if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
+    const me = await viewer(this.db, r);
+    if (!(await maySee(this.db, me, u)))
+      return { username: u.username, avatar: u.avatar, photo: u.photo, banner: u.banner, joined: u.createdAt, limited: true,
+        bio: '', status: '', badges: [], followers: null, following: null, awards: 0, glow: 0 };
     const [followers, following, glow, awards, commentGlow] = await Promise.all([
       this.db.follow.count({ where: { followed: u.username } }),
       this.db.follow.count({ where: { followerId: u.id } }),
@@ -18,7 +32,7 @@ export class UsersApi {
       this.db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: u.id, post: { removed: null } } } }),
     ]);
     return { username: u.username, avatar: u.avatar, photo: u.photo, bio: u.bio, banner: u.banner,
-      joined: u.createdAt, hideFollows: u.hideFollows, status: u.status,
+      profileView: me === u.id ? u.profileView : undefined, joined: u.createdAt, hideFollows: u.hideFollows, status: u.status,
       badges: [
         ...(Date.now() - u.createdAt.getTime() > 365 * 86400000 ? ['year'] : []),
         ...((glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) >= 100 ? ['glow'] : []),
@@ -26,6 +40,13 @@ export class UsersApi {
         ...(followers >= 10 && !u.hideFollows ? ['popular'] : []),
       ],
       followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
+  }
+
+  @Post('me/profile-view') @UseGuards(Auth)
+  async profileView(@Req() r: any, @Body() b: any) {
+    if (!['all', 'following', 'none'].includes(b.view)) throw new BadRequestException();
+    await this.db.user.update({ where: { id: r.userId }, data: { profileView: b.view } });
+    return { ok: true };
   }
 
   @Post('users/:name/block') @UseGuards(Auth)

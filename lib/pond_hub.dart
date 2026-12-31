@@ -1,6 +1,6 @@
+import 'motion.dart';
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
-import 'community.dart';
 import 'profile.dart';
 import 'theme.dart';
 
@@ -132,6 +132,16 @@ class _HubState extends State<PondHub> {
                   button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
                       () => edit('minGlow', t(context, 'Minimum Glow', 'أقل Glow'), '${i['minGlow']}')),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
+                  button(t(context, 'Invite someone', 'ادعُ شخصاً'), () async {
+                    final name = await _ask(context, t(context, 'Username', 'اسم المستخدم'));
+                    if (name == null || name.trim().isEmpty || !context.mounted) return;
+                    await sync(context, () async {
+                      await api('ponds/${widget.pond}/invite', {'username': name.trim()});
+                      if (context.mounted) toast(context, t(context, 'Invite sent', 'تم إرسال الدعوة'));
+                    });
+                  }),
+                  button(i['private'] == true ? t(context, 'Make the pond public', 'اجعل البركة عامة') : t(context, 'Make the pond private', 'اجعل البركة خاصة'),
+                      () => save({'private': i['private'] != true})),
                   button(i['restricted'] == true ? t(context, 'Let everyone post', 'افتح النشر للكل') : t(context, 'Approved members only', 'النشر للموافق عليهم فقط'),
                       () => save({'restricted': i['restricted'] != true})),
                   for (final name in i['requests'] as List? ?? const [])

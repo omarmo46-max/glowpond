@@ -62,6 +62,14 @@ export class MeApi {
   @Get('notices')
   async notices(@Req() r: any) {
     const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    // A weekly summary notice, at most once in 7 days and only after some activity.
+    if (!u.muted.includes('week') && !(u.quietUntil && u.quietUntil > new Date())) {
+      const since = { gte: new Date(Date.now() - 7 * 864e5), lte: new Date() };
+      if (u.createdAt < since.gte && !(await this.db.notice.count({ where: { userId: u.id, kind: 'week', createdAt: since } }))
+        && (await this.db.post.count({ where: { authorId: u.id, removed: null, createdAt: since } })
+          + await this.db.comment.count({ where: { authorId: u.id, deleted: false, createdAt: since } })))
+        await this.db.notice.create({ data: { userId: u.id, kind: 'week', actor: u.username } });
+    }
     const items = await this.db.notice.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, take: 50 });
     return { muted: u.muted, keywords: u.keywords, quietFrom: u.quietFrom, quietTo: u.quietTo, items: items.map((n) => ({ kind: n.kind, actor: n.actor })) };
   }
@@ -85,7 +93,7 @@ export class MeApi {
 
   @Post('muted')
   async mute(@Req() r: any, @Body() b: any) {
-    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod' || k === 'gift' || k === 'post')) throw new BadRequestException();
+    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod' || k === 'gift' || k === 'post' || k === 'week')) throw new BadRequestException();
     await this.db.user.update({ where: { id: r.userId }, data: { muted: [...new Set<string>(b.muted)] } });
     return { ok: true };
   }

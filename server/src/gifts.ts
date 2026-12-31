@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { maySee } from './users';
 import { Auth, Db, glowOf, notify, str } from './core';
 
 /** System gifts only. id, emoji, Glow needed. Glow is never spent. */
@@ -43,8 +44,9 @@ export class GiftApi {
       this.db.gift.groupBy({ by: ['gift'], where: { toId: u.id }, _count: { _all: true } }),
       this.db.gift.findMany({ where: { toId: u.id, from: { deleteAt: null, pausedAt: null } }, orderBy: { createdAt: 'desc' }, take: 20, select: { gift: true, from: { select: { username: true } } } }),
     ]);
-    const count = new Map(got.map((g) => [g.gift, g._count._all]));
-    return { glow, recent: last.map((g) => ({ gift: g.gift, from: g.from.username })), gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
+    const open = await maySee(this.db, r.userId, u);
+    const count = new Map((open ? got : []).map((g) => [g.gift, g._count._all]));
+    return { glow, recent: (open ? last : []).map((g) => ({ gift: g.gift, from: g.from.username })), gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
   }
 
   @Post(':username')

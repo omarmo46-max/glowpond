@@ -253,3 +253,14 @@ export async function announce(db: Db, p: { pondId: string; authorId: string; te
   const people = await db.user.findMany({ where: { id: { in: rows.map((x) => x.followerId) } }, select: { id: true, username: true } });
   for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
 }
+
+/** Posts this person may read: public ponds, plus private ponds they belong to. */
+export const readable = (userId: string) => ({
+  pond: userId ? { OR: [{ private: false }, { members: { some: { userId, banned: false } } }] } : { private: false },
+});
+
+/** The signed-in person on a public route, or '' for a visitor. */
+export async function viewer(db: Db, req: any): Promise<string> {
+  const token = String(req.headers.authorization ?? '').replace('Bearer ', '');
+  return token ? userOf(db, token, String(req.headers['x-device'] ?? '')).catch(() => '') : '';
+}

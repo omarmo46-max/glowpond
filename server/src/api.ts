@@ -6,7 +6,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str, announce, PENDING } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str, announce, PENDING, readable, viewer } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -173,8 +173,8 @@ export class ContentApi {
     if (!oldEnough(u.birthDate, min)) throw new ForbiddenException(`This pond is for ages ${min} and up`);
   }
 
-  private async post(id: string) {
-    const p = await this.db.post.findUnique({ where: { id } });
+  private async post(id: string, userId: string) {
+    const p = await this.db.post.findFirst({ where: { id, AND: [readable(userId)] } });
     if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
     return p;
   }
@@ -205,7 +205,9 @@ export class ContentApi {
   @Post('ponds/:pond/join') @UseGuards(Auth)
   async join(@Req() r: any, @Param('pond') pondId: string) {
     if (!(await this.db.pond.findUnique({ where: { name: pondId } }))) throw new NotFoundException();
-    await this.member(r.userId, pondId);
+    const already = await this.member(r.userId, pondId);
+    if (!already && (await this.db.pond.findUnique({ where: { name: pondId } }))?.private)
+      throw new ForbiddenException('This pond is private. A moderator has to invite you');
     await this.oldEnoughFor(r.userId, pondId);
     return this.db.membership.upsert({ where: { userId_pondId: { userId: r.userId, pondId } }, create: { userId: r.userId, pondId }, update: {} });
   }
@@ -238,29 +240,30 @@ export class ContentApi {
   }
 
   @Get('posts')
-  async list(@Query('pond') pond?: string, @Query('author') author?: string, @Query('before') before?: string, @Query('series') series?: string) {
-    return this.feed(pond, author, before, undefined, series);
+  async list(@Req() r: any, @Query('pond') pond?: string, @Query('author') author?: string, @Query('before') before?: string, @Query('series') series?: string) {
+    return this.feed(await viewer(this.db, r), pond, author, before, undefined, series);
   }
 
   @Get('posts/:id')
-  async one(@Param('id') id: string) {
-    await this.post(id);
-    const found = (await this.feed(undefined, undefined, undefined, id))[0];
+  async one(@Req() r: any, @Param('id') id: string) {
+    const me = await viewer(this.db, r);
+    await this.post(id, me);
+    const found = (await this.feed(me, undefined, undefined, undefined, id))[0];
     if (!found) throw new NotFoundException();
     return found;
   }
 
-  private async feed(pond?: string, author?: string, before?: string, id?: string, series?: string) {
+  private async feed(userId: string, pond?: string, author?: string, before?: string, id?: string, series?: string) {
     const until = before ? new Date(String(before)) : null;
     if (until && Number.isNaN(until.getTime())) throw new BadRequestException('Bad date');
     const posts = await this.db.post.findMany({
-      where: { id, series: series ? String(series) : undefined, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
+      where: { AND: [readable(userId)], id, series: series ? String(series) : undefined, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
         author: { deleteAt: null, pausedAt: null, username: author ? String(author) : undefined } },
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true, extra: true } }, pond: { select: { hideScoreHours: true } }, _count: { select: { awards: true, reports: true } } },
     });
     const sources = new Map((await this.db.post.findMany({
-      where: { id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
+      where: { AND: [readable(userId)], id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
       select: { id: true, pondId: true, text: true, image: true, author: { select: { username: true } } },
     })).map((p) => [p.id, { id: p.id, pond: p.pondId, text: p.text, image: p.image, author: p.author.username }]));
     const partners = new Map((await this.db.user.findMany({
@@ -308,9 +311,9 @@ export class ContentApi {
   /** Shares a visible post into a pond you joined, with an optional comment of your own. */
   @Post('posts/:id/repost') @UseGuards(Auth)
   async repost(@Req() r: any, @Param('id') id: string, @Body() b: any) {
-    let source = await this.post(id);
+    let source = await this.post(id, r.userId);
     // A repost of a repost points at the first post.
-    if (source.repostOf) source = await this.post(source.repostOf);
+    if (source.repostOf) source = await this.post(source.repostOf, r.userId);
     const pondId = str(b.pond, 21, 3).toLowerCase();
     const home = await this.db.pond.findUnique({ where: { name: pondId } });
     if (!home) throw new NotFoundException('No such pond');
@@ -324,6 +327,7 @@ export class ContentApi {
     if (home.restricted && m.role === 'MEMBER' && !m.approved) throw new ForbiddenException('Only approved members post here');
     // Content of an older-age pond is never copied into a younger one.
     const from = await this.db.pond.findUnique({ where: { name: source.pondId } });
+    if (from?.private) throw new ForbiddenException('Posts from a private pond cannot be shared');
     if ((from?.minAge ?? 13) > home.minAge) throw new ForbiddenException('This post cannot be shared to a pond for younger ages');
     if (await this.db.post.count({ where: { authorId: r.userId, pondId, repostOf: source.id } })) throw new ConflictException('You already shared it there');
     const text = str(b.text ?? '', 1000, 0).trim();
@@ -336,7 +340,7 @@ export class ContentApi {
 
   @Post('posts/:id/vote') @UseGuards(Auth)
   async vote(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    const p = await this.post(postId);
+    const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
     const key = { userId: r.userId, postId };
@@ -345,7 +349,7 @@ export class ContentApi {
 
   @Post('posts/:id/poll') @UseGuards(Auth)
   async choose(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    const p = await this.post(postId);
+    const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);
     const [first, ...extra] = pollChoices(b.options ?? b.option, p.poll.length, p.pollMulti);
     if (p.pollEndsAt && p.pollEndsAt <= new Date()) throw new ForbiddenException('This poll has closed');
@@ -360,10 +364,10 @@ export class ContentApi {
   /** Optional: needs ANTHROPIC_API_KEY. Only comment text is sent, with no names. */
   @Get('posts/:id/summary') @UseGuards(Auth)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
-  async summary(@Param('id') postId: string, @Query('lang') lang: string) {
+  async summary(@Req() r: any, @Param('id') postId: string, @Query('lang') lang: string) {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key) throw new BadRequestException('Summaries are not enabled on this server');
-    const post = await this.post(postId);
+    const post = await this.post(postId, r.userId);
     if (post.removed || post.createdAt > new Date()) throw new NotFoundException();
     const rows = await this.db.comment.findMany({ where: { postId, deleted: false, text: { not: '' } }, orderBy: { createdAt: 'desc' }, take: 100 });
     if (rows.length < 10) throw new BadRequestException('Not enough comments to summarize');
@@ -388,8 +392,8 @@ export class ContentApi {
   }
 
   @Get('posts/:id/comments')
-  async comments(@Param('id') postId: string) {
-    const post = await this.post(postId);
+  async comments(@Req() r: any, @Param('id') postId: string) {
+    const post = await this.post(postId, await viewer(this.db, r));
     const hideHours = (await this.db.pond.findUnique({ where: { name: post.pondId } }))?.hideScoreHours ?? 0;
     const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true, role: true, banned: true } } } }, votes: { select: { value: true } } } });
     return rows.map(({ votes, author: { memberships, ...author }, ...c }) => ({ ...c, author, userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null,
@@ -401,8 +405,8 @@ export class ContentApi {
 
   @Post('posts/:id/comments') @UseGuards(Auth)
   async comment(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    if ((await this.post(postId)).locked) throw new ForbiddenException('Comments are locked');
-    const p = await this.post(postId);
+    if ((await this.post(postId, r.userId)).locked) throw new ForbiddenException('Comments are locked');
+    const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);
     await this.confirmed(r.userId);
     await this.oldEnoughFor(r.userId, p.pondId);
@@ -426,7 +430,7 @@ export class ContentApi {
   async voteComment(@Req() r: any, @Param('id') commentId: string, @Body() b: any) {
     const c = await this.db.comment.findUnique({ where: { id: commentId } });
     if (!c) throw new NotFoundException();
-    const p = await this.post(c.postId);
+    const p = await this.post(c.postId, r.userId);
     await this.member(r.userId, p.pondId);
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
     const key = { userId: r.userId, commentId };
@@ -436,7 +440,7 @@ export class ContentApi {
 
   @Post('posts/:id/edit') @UseGuards(Auth)
   async editPost(@Req() r: any, @Param('id') id: string, @Body() b: any) {
-    const p = await this.post(id);
+    const p = await this.post(id, r.userId);
     if (p.authorId !== r.userId) throw new ForbiddenException();
     await this.member(r.userId, p.pondId);
     const text = str(b.text, 10000);
@@ -450,7 +454,7 @@ export class ContentApi {
     const c = await this.db.comment.findUnique({ where: { id } });
     if (!c || c.deleted) throw new NotFoundException();
     if (c.authorId !== r.userId) throw new ForbiddenException();
-    const p = await this.post(c.postId);
+    const p = await this.post(c.postId, r.userId);
     await this.member(r.userId, p.pondId);
     const text = str(b.text, 5000, c.sticker || c.video || c.image ? 0 : 1);
     await this.check(p.pondId, text);
@@ -461,7 +465,7 @@ export class ContentApi {
   /** The author or a moderator picks how the comments are shown. */
   @Post('posts/:id/mode') @UseGuards(Auth)
   async commentMode(@Req() r: any, @Param('id') id: string, @Body() b: any) {
-    const p = await this.post(id);
+    const p = await this.post(id, r.userId);
     const mode = b.mode ?? null;
     if (![null, 'qa', 'contest'].includes(mode)) throw new BadRequestException();
     if (p.authorId !== r.userId) {
@@ -474,7 +478,7 @@ export class ContentApi {
 
   @Post('posts/:id/lock') @UseGuards(Auth)
   async lock(@Req() r: any, @Param('id') id: string, @Body() b: any) {
-    const p = await this.post(id);
+    const p = await this.post(id, r.userId);
     if (p.authorId !== r.userId) {
       const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: p.pondId } } });
       if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException();
@@ -486,7 +490,7 @@ export class ContentApi {
   /** Moderators keep up to 3 posts at the top of their pond. */
   @Post('posts/:id/pin') @UseGuards(Auth)
   async pin(@Req() r: any, @Param('id') id: string, @Body() b: any) {
-    const p = await this.post(id);
+    const p = await this.post(id, r.userId);
     const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: p.pondId } } });
     if (!m || m.banned || m.role === 'MEMBER') throw new ForbiddenException('Moderators only');
     if (b.pinned === true && (await this.db.post.count({ where: { pondId: p.pondId, pinned: true, removed: null, id: { not: id } } })) >= 3)
@@ -498,7 +502,7 @@ export class ContentApi {
   /** Turns notifications about new comments on one post on or off. */
   @Post('posts/:id/follow') @UseGuards(Auth)
   async followPost(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    await this.post(postId);
+    await this.post(postId, r.userId);
     const key = { userId: r.userId, postId };
     if (b.following === true) await this.db.postFollow.upsert({ where: { userId_postId: key }, create: key, update: {} });
     else await this.db.postFollow.deleteMany({ where: key });
@@ -542,7 +546,7 @@ export class ContentApi {
   async reportComment(@Req() r: any, @Param('id') commentId: string, @Body() b: any) {
     const c = await this.db.comment.findUnique({ where: { id: commentId } });
     if (!c || c.deleted) throw new NotFoundException();
-    await this.post(c.postId);
+    await this.post(c.postId, r.userId);
     const key = { commentId, reporterId: r.userId };
     await this.db.commentReport.upsert({ where: { commentId_reporterId: key }, create: { ...key, reason: str(b.reason, 200) }, update: {} });
     return { ok: true };
@@ -550,14 +554,14 @@ export class ContentApi {
 
   @Post('posts/:id/report') @UseGuards(Auth)
   async report(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    await this.post(postId);
+    await this.post(postId, r.userId);
     const key = { postId, reporterId: r.userId };
     return this.db.report.upsert({ where: { postId_reporterId: key }, create: { ...key, reason: str(b.reason, 200) }, update: {} });
   }
 
   @Post('posts/:id/remove') @UseGuards(Auth)
   async remove(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
-    const p = await this.post(postId);
+    const p = await this.post(postId, r.userId);
     const m = await this.member(r.userId, p.pondId);
     if (!m || m.role === 'MEMBER') throw new ForbiddenException();
     const reason = str(b.reason, 200);
