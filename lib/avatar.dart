@@ -232,7 +232,7 @@ class _MakerState extends ConsumerState<AvatarMaker> {
           trailing: CupertinoButton(padding: EdgeInsets.zero, onPressed: busy ? null : save, child: Text(t(context, 'Save', 'حفظ')))),
       child: SafeArea(child: Column(children: [
         const SizedBox(height: 12),
-        Avatar(a, size: 150, photo: photo),
+        Avatar(a, size: 150, photo: photo, name: ref.read(storeProvider).user),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           CupertinoButton(
               onPressed: () => setState(() {
