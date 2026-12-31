@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'bloop.dart';
+import 'discover.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -92,6 +93,7 @@ class Tools extends ConsumerWidget {
           toast(context, t(context, 'Invite copied ✓', 'تم نسخ الدعوة ✓'));
         }, CupertinoIcons.person_add_solid),
       ]),
+      const DiscoverSection(),
       CupertinoListSection.insetGrouped(children: [
         toggle('Comfortable reading', 'قراءة مريحة', 'reading'),
         toggle('Break reminder every 30 minutes', 'تذكير بالراحة كل 30 دقيقة', 'break'),
