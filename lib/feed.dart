@@ -22,6 +22,7 @@ import 'extras.dart';
 import 'game.dart';
 import 'me.dart';
 import 'meme.dart';
+import 'photo_edit.dart';
 import 'links.dart';
 import 'models.dart';
 import 'motion.dart';
@@ -1090,7 +1091,11 @@ class _ComposerState extends ConsumerState<Composer> {
           ),
           if (online && images.length < 3) CupertinoButton(
               onPressed: () => sync(context, () async {
-                    final name = await uploadImage(edit: (b) => decorate(context, b));
+                    final name = await uploadImage(edit: (b) async {
+                      final edited = await editPhoto(context, b);
+                      if (edited == null || !context.mounted) return null;
+                      return decorate(context, edited);
+                    });
                     if (!mounted || name == null) return;
                     setState(() {
                       if (image == null) {

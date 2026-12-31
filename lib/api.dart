@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -37,7 +38,7 @@ Future<void> signOut(Store s) async {
 
 Future<dynamic> api(String path, [Object? body]) async {
   final token = await _vault.read(key: 'token');
-  final headers = {'content-type': 'application/json', if (token != null) 'authorization': 'Bearer $token'};
+  final headers = {'content-type': 'application/json', 'x-device': kIsWeb ? 'web' : defaultTargetPlatform.name, if (token != null) 'authorization': 'Bearer $token'};
   final url = Uri.parse('$apiUrl/$path');
   final r = await (body == null
           ? http.get(url, headers: headers)

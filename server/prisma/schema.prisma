@@ -60,6 +60,7 @@ model User {
   commentVotes CommentVote[]
   followedPosts PostFollow[]
   postRequests PostRequest[]
+  sessions     Session[]
 }
 model Pond {
   name    String       @id
@@ -315,4 +316,15 @@ model PostRequest {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   pond      Pond     @relation(fields: [pondId], references: [name])
   @@id([userId, pondId])
+}
+model Session {
+  id        String   @id
+  userId    String
+  version   Int
+  device    String
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  lastAt    DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, lastAt])
 }

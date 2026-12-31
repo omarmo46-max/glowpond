@@ -1,6 +1,7 @@
 import { BadRequestException, CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import * as jwt from 'jsonwebtoken';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class Db extends PrismaClient {}
@@ -12,14 +13,22 @@ export const secret = () => {
 };
 
 /** A token is valid only while its user exists and has not ended their sessions since. */
-export async function userOf(db: Db, token: string): Promise<string> {
+export async function userOf(db: Db, token: string, device = ''): Promise<string> {
   const p = jwt.verify(token, secret()) as jwt.JwtPayload;
   const u = p.sub ? await db.user.findUnique({ where: { id: p.sub } }) : null;
   if (!u || (p.v ?? 0) !== u.tokenVersion) throw new Error('Session ended');
+  // Tokens made before sessions were listed have no sid and stay valid until they expire.
+  if (p.sid) {
+    const old = await db.session.findUnique({ where: { id: p.sid } });
+    if (old?.revoked) throw new Error('Session ended');
+    if (!old) await db.session.createMany({ data: [{ id: p.sid, userId: u.id, version: u.tokenVersion, device: device.slice(0, 40) }], skipDuplicates: true });
+    else if (Date.now() - old.lastAt.getTime() > 5 * 60000)
+      await db.session.update({ where: { id: p.sid }, data: { lastAt: new Date(), device: device.slice(0, 40) || old.device } });
+  }
   return u.id;
 }
 
-export const session = (id: string, v = 0) => ({ token: jwt.sign({ sub: id, v }, secret(), { expiresIn: '7d' }) });
+export const session = (id: string, v = 0) => ({ token: jwt.sign({ sub: id, v, sid: randomUUID() }, secret(), { expiresIn: '7d' }) });
 
 @Injectable()
 export class Auth implements CanActivate {
@@ -28,7 +37,7 @@ export class Auth implements CanActivate {
     const req = ctx.switchToHttp().getRequest();
     try {
       const token = String(req.headers.authorization).replace('Bearer ', '');
-      req.userId = await userOf(this.db, token);
+      req.userId = await userOf(this.db, token, String(req.headers['x-device'] ?? ''));
     } catch {
       throw new UnauthorizedException();
     }

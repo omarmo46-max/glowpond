@@ -5,6 +5,7 @@ import 'api.dart';
 import 'blocked.dart';
 import 'chat.dart';
 import 'community.dart';
+import 'devices.dart';
 import 'feed.dart';
 import 'loading.dart';
 import 'me.dart';
@@ -149,7 +150,15 @@ class _UserPageState extends ConsumerState<UserPage> {
                       }))),
         if (online && s.user != null)
           Wrap(alignment: WrapAlignment.center, children: own
-              ? [CupertinoButton(onPressed: edit, child: Text(t(context, 'Edit profile', 'تعديل الصفحة')))]
+              ? [
+                  CupertinoButton(onPressed: edit, child: Text(t(context, 'Edit profile', 'تعديل الصفحة'))),
+                  CupertinoButton(
+                      onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const Creator())),
+                      child: Text(t(context, 'Creator stats', 'إحصائيات المبدع'))),
+                  CupertinoButton(
+                      onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const Devices())),
+                      child: Text(t(context, 'Your devices', 'أجهزتك'))),
+                ]
               : [
                   CupertinoButton(
                       child: Text(s.following.contains(name) ? t(context, 'Unfollow', 'إلغاء المتابعة') : t(context, 'Follow', 'متابعة')),
