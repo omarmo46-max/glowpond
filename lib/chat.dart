@@ -591,6 +591,7 @@ class _RoomState extends ConsumerState<Room> {
                           if (name != null && mounted) await send('[img:$name]');
                         }),
                     child: Icon(CupertinoIcons.photo, semanticLabel: t(context, 'Send a picture', 'ابعت صورة'))),
+              if (online)
                 CupertinoButton(
                     padding: EdgeInsets.zero,
                     onPressed: () => sync(context, () async {
