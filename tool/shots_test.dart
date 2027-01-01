@@ -64,6 +64,8 @@ void main() {
     'tools': () => const Tools(),
   };
   // The app fetches its fonts at run time; let the test really download them.
+  TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'), (_) async => Directory.systemTemp.path);
   setUpAll(() async {
     HttpOverrides.global = null;
     await fonts();
