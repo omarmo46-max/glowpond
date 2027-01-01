@@ -260,7 +260,9 @@ class PostCard extends ConsumerWidget {
           if (post.sticker != null) Sticker(post.sticker!),
           if (post.shared) SharedPost(post.original),
           Extras(post, s),
+          // The actions shrink together when counts or extra buttons do not fit.
           Row(children: [
+            Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Row(mainAxisSize: MainAxisSize.min, children: [
             button(CupertinoIcons.arrow_up_circle, 'Ripple Up',
                 () {
               if (online && s.user == null) {
@@ -320,7 +322,7 @@ class PostCard extends ConsumerWidget {
                 }
                 repost(context, s, post);
               }),
-            const Spacer(),
+            ]))),
             button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
                 () {
               if (online && s.user == null) {
