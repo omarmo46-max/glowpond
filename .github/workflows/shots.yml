@@ -1,0 +1,21 @@
+name: screenshots
+on: [workflow_dispatch, push]
+permissions: {contents: write}
+jobs:
+  shots:
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[shots]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.41.9}
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-core
+      - run: flutter create --platforms=android .
+      - run: flutter pub get
+      - run: mkdir -p tool/shots && flutter test --update-goldens tool/shots_test.dart || true
+      - name: publish to the screenshots branch
+        run: |
+          mkdir /tmp/out && cp -r tool/shots/. /tmp/out/
+          cd /tmp/out && git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:screenshots
