@@ -1,0 +1,40 @@
+✅ search_ar
+✅ chats_ar
+✅ settings_ar
+✅ profile_ar
+✅ other_ar
+✅ gifts_ar
+✅ composer_ar
+✅ inbox_ar
+✅ pond_ar
+::group::✅ saved_ar
+MissingPluginException(No implementation found for method read on channel plugins.it_nomads.com/flutter_secure_storage)
+MissingPluginException(No implementation found for method write on channel plugins.it_nomads.com/flutter_secure_storage)
+::endgroup::
+✅ achievements_ar
+✅ avatar_ar
+✅ stickers_ar
+✅ tools_ar
+✅ welcome_en
+✅ signup_en
+✅ home_en
+✅ ponds_en
+✅ search_en
+✅ chats_en
+✅ settings_en
+✅ profile_en
+✅ other_en
+✅ gifts_en
+✅ composer_en
+✅ inbox_en
+✅ pond_en
+::group::✅ saved_en
+MissingPluginException(No implementation found for method read on channel plugins.it_nomads.com/flutter_secure_storage)
+MissingPluginException(No implementation found for method write on channel plugins.it_nomads.com/flutter_secure_storage)
+::endgroup::
+✅ achievements_en
+✅ avatar_en
+✅ stickers_en
+✅ tools_en
+
+🎉 36 tests passed.
