@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:glowpond/main.dart';
 import 'package:glowpond/models.dart';
 import 'package:glowpond/theme.dart';
@@ -62,7 +63,11 @@ void main() {
     'stickers': () => const StickerStore(),
     'tools': () => const Tools(),
   };
-  setUpAll(fonts);
+  // The app fetches its fonts at run time; let the test really download them.
+  setUpAll(() async {
+    HttpOverrides.global = null;
+    await fonts();
+  });
   for (final ar in [true, false]) {
     for (final entry in pages.entries) {
       final name = '${entry.key}_${ar ? 'ar' : 'en'}';
@@ -85,6 +90,8 @@ void main() {
                 home: entry.value())));
         for (var i = 0; i < 4; i++) {
           await tester.runAsync(() async {
+            await GoogleFonts.pendingFonts().catchError((_) => <void>[]);
+            await Future<void>.delayed(const Duration(milliseconds: 300));
             for (final e in find.byType(Image).evaluate().toList()) {
               if (e.mounted) await precacheImage((e.widget as Image).image, e, onError: (_, __) {});
             }
