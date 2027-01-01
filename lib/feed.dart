@@ -232,7 +232,7 @@ class PostCard extends ConsumerWidget {
                           onTap: () => _open(context, UserPage(post.coauthor!)),
                           child: Text(' + ${post.coauthor}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)))),
               ]),
-              Text([pondLabel(context, post.pond), post.age < 24 ? t(context, '${post.age}h', '${post.age}س') : t(context, '${post.age ~/ 24}d', '${post.age ~/ 24}ي'), if (post.userFlair != null) post.userFlair!].join(' · '),
+              Text(['\u2068${pondLabel(context, post.pond)}\u2069', '\u2068${post.age < 24 ? t(context, '${post.age}h', '${post.age} س') : t(context, '${post.age ~/ 24}d', '${post.age ~/ 24} ي')}\u2069', if (post.userFlair != null) post.userFlair!].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
