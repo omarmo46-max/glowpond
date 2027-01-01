@@ -59,12 +59,11 @@ class _FireflyHopState extends State<FireflyHop> {
                 padding: EdgeInsets.zero,
                 onPressed: () => jump(i),
                 child: Column(children: [
-                  SizedBox(height: 24, child: i == fly
-                      ? Icon(CupertinoIcons.sparkles, color: yellow, semanticLabel: t(context, 'Firefly', 'يراعة'))
+                  SizedBox(height: 36, child: i == fly
+                      ? Image.asset('assets/art/firefly.webp', semanticLabel: t(context, 'Firefly', 'يراعة'))
                       : null),
                   SizedBox(height: 50, child: i == frog ? const Bloop(size: 50) : null),
-                  Container(width: 56, height: 14,
-                      decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(20))),
+                  Image.asset('assets/art/lily.webp', width: 60, height: 30, fit: BoxFit.fill),
                 ])),
         ]),
       ]);
