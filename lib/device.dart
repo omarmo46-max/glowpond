@@ -139,8 +139,8 @@ Future<String?> pickPlace(BuildContext context) async {
   final yes = await showCupertinoDialog<bool>(
       context: context,
       builder: (d) => CupertinoAlertDialog(
-            title: Text(t(d, 'Send your location?', 'تبعت موقعك؟')),
-            content: Text(t(d, 'Only send it to people you know and trust.', 'ابعته بس لناس تعرفهم وتثق فيهم.')),
+            title: Text(t(d, 'Send your location?', 'هل تريد إرسال موقعك؟')),
+            content: Text(t(d, 'Only send it to people you know and trust.', 'أرسله فقط لمن تعرفهم وتثق بهم.')),
             actions: [
               CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
               CupertinoDialogAction(onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Send', 'إرسال'))),
@@ -176,5 +176,5 @@ class PlaceBubble extends StatelessWidget {
 
 Future<void> copyPostLink(BuildContext context, String id) async {
   await Clipboard.setData(ClipboardData(text: postLink(id)));
-  if (context.mounted) toast(context, t(context, 'Link copied.', 'اتنسخ الرابط.'));
+  if (context.mounted) toast(context, t(context, 'Link copied.', 'تم نسخ الرابط.'));
 }

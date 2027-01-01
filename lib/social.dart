@@ -53,7 +53,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
   }
   if (pick == 'share') {
     await Clipboard.setData(ClipboardData(text: '🐸 Glowpond · p/${p.pond}\n${p.author}:\n\n${p.text}'));
-    if (context.mounted) toast(context, t(context, 'Copied. Paste it anywhere.', 'اتنسخت. الصقها في أي مكان.'));
+    if (context.mounted) toast(context, t(context, 'Copied. Paste it anywhere.', 'تم النسخ. يمكنك لصقها في أي مكان.'));
     return;
   }
   if (pick == 'copy') {

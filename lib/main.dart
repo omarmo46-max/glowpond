@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'browse.dart';
 import 'consent.dart';
 import 'device.dart';
+import 'shell_ui.dart';
 import 'sticker_store.dart';
 import 'errors.dart';
 import 'email.dart';
@@ -178,19 +179,14 @@ class _ShellState extends State<Shell> {
   Widget layout(BuildContext context) {
     final items = [
       (CupertinoIcons.house_fill, t(context, 'Home', 'الرئيسية')),
+      (CupertinoIcons.circle_grid_hex_fill, 'Ponds'),
       (CupertinoIcons.search, t(context, 'Search', 'بحث')),
-      (CupertinoIcons.person_fill, t(context, 'Me', 'حسابي')),
       (CupertinoIcons.chat_bubble_2_fill, t(context, 'Chat', 'الدردشة')),
       (CupertinoIcons.gear_solid, t(context, 'Settings', 'الإعدادات')),
     ];
-    const pages = [DesktopShortcuts(child: Feed()), Search(), Profile(), Chats(), Settings()];
+    const pages = [DesktopShortcuts(child: Feed()), Ponds(), Search(), Chats(), Settings()];
     if (MediaQuery.sizeOf(context).width < 700) {
-      return CupertinoTabScaffold(
-        tabBar: CupertinoTabBar(items: [
-          for (final e in items) BottomNavigationBarItem(icon: Icon(e.$1), label: e.$2)
-        ]),
-        tabBuilder: (_, n) => pages[n],
-      );
+      return FloatingTabs(items: items, pages: pages);
     }
     return CallbackShortcuts(
       // Ctrl or Cmd + 1..5 switches sections on desktop.
@@ -281,7 +277,7 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
           if (online && ref.watch(storeProvider).user != null)
             CupertinoListTile(
-                title: Text(t(context, 'Send a complaint', 'ابعت شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
+                title: Text(t(context, 'Send a complaint', 'إرسال شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
           CupertinoListTile(
               title: Text(t(context, 'Show fresh posts in Hot', 'إظهار المنشورات الجديدة في الرائج')),
@@ -347,7 +343,7 @@ class Settings extends ConsumerWidget {
                     builder: (_) => UserPage(ref.read(storeProvider).user!)))),
           for (final e in {
             t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
-            if (online && ref.watch(storeProvider).user != null) t(context, 'Change email', 'تغيير الإيميل'): const ChangeEmail(),
+            if (online && ref.watch(storeProvider).user != null) t(context, 'Change email', 'تغيير البريد الإلكتروني'): const ChangeEmail(),
             t(context, 'Blocked and muted', 'المحظورون والمكتومون'): const BlockedUsers(),
             t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
             t(context, 'Explore', 'استكشاف'): const Explore(),

@@ -59,8 +59,8 @@ class _AdminPageState extends State<AdminPage> {
         'posts': t(context, 'Posts', 'المنشورات'),
         'comments': t(context, 'Comments', 'التعليقات'),
         'ponds': t(context, 'Ponds', 'البرك'),
-        'back7': t(context, 'Returned, joined last week %', 'رجعوا ممن انضموا الأسبوع الماضي %'),
-        'back30': t(context, 'Returned after a month %', 'رجعوا بعد شهر %'),
+        'back7': t(context, 'Returned, joined last week %', 'العائدون ممن انضموا الأسبوع الماضي %'),
+        'back30': t(context, 'Returned after a month %', 'العائدون بعد شهر %'),
       };
       return [group([for (final e in names.entries) CupertinoListTile(title: Text(e.value), additionalInfo: Text('${d[e.key]}'))])];
     }

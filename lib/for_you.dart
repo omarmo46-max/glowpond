@@ -18,7 +18,7 @@ class ForYou extends ConsumerWidget {
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'From your interests', 'من اهتماماتك'))),
       child: SafeArea(child: list.isEmpty
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(
-              t(context, 'Join more ponds to see picks here.', 'انضم لبرك أكتر علشان تظهر لك اقتراحات.'), textAlign: TextAlign.center)))
+              t(context, 'Join more ponds to see picks here.', 'انضم إلى مزيد من Ponds لتظهر لك اقتراحات.'), textAlign: TextAlign.center)))
           : ListView(padding: const EdgeInsets.all(16), children: [
               for (final p in list.take(30)) PostCard(p, key: ObjectKey(p)),
             ])),

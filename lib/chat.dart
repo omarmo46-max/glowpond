@@ -155,7 +155,7 @@ class _PrivacyState extends State<ChatPrivacy> {
                             }))),
               Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Text(t(context, 'What you hide, you also stop seeing from others.', 'اللي تخفيه مش هتشوفه عند غيرك.'))),
+                  child: Text(t(context, 'What you hide, you also stop seeing from others.', 'ما تخفيه لن يظهر لك لدى الآخرين.'))),
             ])),
     );
   }
@@ -594,7 +594,7 @@ class _RoomState extends ConsumerState<Room> {
                           final name = await uploadImage();
                           if (name != null && mounted) await send('[img:$name]');
                         }),
-                    child: Icon(CupertinoIcons.photo, semanticLabel: t(context, 'Send a picture', 'ابعت صورة'))),
+                    child: Icon(CupertinoIcons.photo, semanticLabel: t(context, 'Send a picture', 'إرسال صورة'))),
               if (online)
                 CupertinoButton(
                     padding: EdgeInsets.zero,
@@ -602,7 +602,7 @@ class _RoomState extends ConsumerState<Room> {
                           final message = await pickPlace(context);
                           if (message != null && mounted) await send(message);
                         }),
-                    child: Icon(CupertinoIcons.location, semanticLabel: t(context, 'Send location', 'ابعت موقعك'))),
+                    child: Icon(CupertinoIcons.location, semanticLabel: t(context, 'Send location', 'إرسال موقعك'))),
               if (online)
                 CupertinoButton(
                     padding: EdgeInsets.zero,
@@ -610,7 +610,7 @@ class _RoomState extends ConsumerState<Room> {
                           final message = await pickAndUploadFile();
                           if (message != null && mounted) await send(message);
                         }),
-                    child: Icon(CupertinoIcons.paperclip, semanticLabel: t(context, 'Send a file', 'ابعت ملف'))),
+                    child: Icon(CupertinoIcons.paperclip, semanticLabel: t(context, 'Send a file', 'إرسال ملف'))),
             ]),
             suffix: CupertinoButton(onPressed: () => send(input.text), child: Icon(CupertinoIcons.paperplane_fill, semanticLabel: t(context, 'Send', 'إرسال'))))),
       ])),

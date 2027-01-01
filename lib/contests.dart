@@ -86,11 +86,11 @@ class _ContestsState extends ConsumerState<Contests> {
         if (ref.watch(storeProvider).admin)
           CupertinoButton(onPressed: create, child: Text(t(context, 'New contest', 'مسابقة جديدة'))),
         if (failed)
-          CupertinoButton(onPressed: load, child: Text(t(context, 'Try again', 'حاول تاني')))
+          CupertinoButton(onPressed: load, child: Text(t(context, 'Try again', 'حاول مرة أخرى')))
         else if (list == null)
           const Center(child: CupertinoActivityIndicator())
         else if (list.isEmpty)
-          Center(child: Text(t(context, 'No contests yet.', 'لسه مفيش مسابقات.'))),
+          Center(child: Text(t(context, 'No contests yet.', 'لا توجد مسابقات بعد.'))),
         for (final c in list ?? []) ...[
           CupertinoListTile(
               title: Text('🏆 ${c['title']}'),

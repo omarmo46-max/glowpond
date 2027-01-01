@@ -25,7 +25,7 @@ class SharedPost extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(border: Border.all(color: teal), borderRadius: BorderRadius.circular(14)),
         child: o == null
-            ? Text(t(context, 'This post is no longer available.', 'المنشور ده لم يعد متاحاً.'))
+            ? Text(t(context, 'This post is no longer available.', 'لم يعد هذا المنشور متاحاً.'))
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('🔁 ${o['author']} · p/${o['pond']}', style: const TextStyle(fontSize: 13, color: teal)),
                 Text('${o['text']}', maxLines: 6, overflow: TextOverflow.ellipsis),
@@ -123,7 +123,7 @@ class _QueueState extends State<ApprovalQueue> {
                       title: Text(t(context, 'Approve posts first', 'موافقة قبل النشر')),
                       trailing: CupertinoSwitch(value: d['approval'] == true, onChanged: (v) => act('ponds/${widget.pond}/approval', {'on': v}))),
                   if (posts.isEmpty)
-                    Padding(padding: const EdgeInsets.all(32), child: Text(t(context, 'Nothing is waiting.', 'مفيش حاجة مستنية.'), textAlign: TextAlign.center)),
+                    Padding(padding: const EdgeInsets.all(32), child: Text(t(context, 'Nothing is waiting.', 'لا يوجد شيء في الانتظار.'), textAlign: TextAlign.center)),
                   for (final p in posts)
                     Padding(
                         padding: const EdgeInsets.all(16),
@@ -186,7 +186,7 @@ class _SafetyState extends State<AccountSafety> {
                     if (context.mounted) toast(context, t(context, 'Saved', 'تم الحفظ'));
                   }),
               child: Text(t(context, 'Change name', 'تغيير الاسم'))),
-          Text(t(context, 'Who can start a chat with you', 'مين يقدر يبدأ معاك محادثة')),
+          Text(t(context, 'Who can start a chat with you', 'من يمكنه بدء محادثة معك')),
           const SizedBox(height: 8),
           if (policy == null)
             const CupertinoActivityIndicator()
@@ -199,7 +199,7 @@ class _SafetyState extends State<AccountSafety> {
                     }),
                 children: {
                   'all': Text(t(context, 'Everyone', 'الكل')),
-                  'following': Text(t(context, 'People I follow', 'اللي بتابعهم')),
+                  'following': Text(t(context, 'People I follow', 'من أتابعهم')),
                   'none': Text(t(context, 'No one', 'محدش')),
                 }),
           const SizedBox(height: 24),

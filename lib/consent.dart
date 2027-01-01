@@ -37,7 +37,7 @@ class _ConsentState extends State<ConsentGate> {
         onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => page)), child: Text(label));
     return CupertinoPageScaffold(
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(24), children: [
-        Text(t(context, 'Before you continue', 'قبل ما تكمل'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        Text(t(context, 'Before you continue', 'قبل المتابعة'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         Text(t(context, 'Please read the rules and the privacy text.', 'اقرأ القواعد وسياسة الخصوصية.'), textAlign: TextAlign.center),
         open(t(context, 'Rules', 'القواعد'), const InfoPage.rules()),

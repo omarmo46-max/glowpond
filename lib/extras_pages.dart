@@ -17,10 +17,10 @@ class Templates extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final templates = {
-      t(context, 'Question', 'سؤال'): t(context, 'Question: \n\nWhat I already tried: ', 'سؤالي: \n\nاللي جرّبته: '),
-      t(context, 'Review', 'تقييم'): t(context, 'Review of: \nWhat I liked: \nWhat I did not: \nRating: /10', 'تقييم: \nعجبني: \nما عجبنيش: \nالدرجة: /10'),
-      t(context, 'Guide', 'شرح'): t(context, 'How to: \n1. \n2. \n3. ', 'إزاي: \n1. \n2. \n3. '),
-      t(context, 'Introduce yourself', 'عرّف نفسك'): t(context, 'Hi! I am \nI love \n#introductions', 'أهلاً! أنا \nبحب \n#تعارف'),
+      t(context, 'Question', 'سؤال'): t(context, 'Question: \n\nWhat I already tried: ', 'سؤالي: \n\nما جرّبته: '),
+      t(context, 'Review', 'تقييم'): t(context, 'Review of: \nWhat I liked: \nWhat I did not: \nRating: /10', 'تقييم: \nما أعجبني: \nما لم يعجبني: \nالدرجة: /10'),
+      t(context, 'Guide', 'شرح'): t(context, 'How to: \n1. \n2. \n3. ', 'كيف: \n1. \n2. \n3. '),
+      t(context, 'Introduce yourself', 'عرّف نفسك'): t(context, 'Hi! I am \nI love \n#introductions', 'أهلاً! أنا \nأحب \n#تعارف'),
     };
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Post templates', 'قوالب المنشورات'))),

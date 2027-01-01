@@ -121,7 +121,7 @@ Future<String?> pickReply(BuildContext context, Store s, String draft) async {
                       s.change(() => s.replies.add(text));
                       Navigator.pop(c);
                     },
-                    child: Text(t(c, 'Save what I typed', 'احفظ المكتوب'))),
+                    child: Text(t(c, 'Save what I typed', 'حفظ النص المكتوب'))),
               if (s.replies.isNotEmpty)
                 CupertinoActionSheetAction(
                     isDestructiveAction: true,

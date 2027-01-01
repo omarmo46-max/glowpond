@@ -29,7 +29,7 @@ abstract class _LoadState<T extends StatefulWidget> extends State<T> {
         navigationBar: CupertinoNavigationBar(middle: Text(title)),
         child: SafeArea(
             child: failed
-                ? Center(child: CupertinoButton(onPressed: load, child: Text(t(context, 'Try again', 'حاول تاني'))))
+                ? Center(child: CupertinoButton(onPressed: load, child: Text(t(context, 'Try again', 'حاول مرة أخرى'))))
                 : data == null
                     ? const Center(child: CupertinoActivityIndicator())
                     : ListView(children: rows())),
@@ -89,7 +89,7 @@ class _CreatorState extends _LoadState<Creator> {
           CupertinoListTile(title: Text(label), additionalInfo: Text('${data[key]}')),
         Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Most voted posts', 'أكثر منشوراتك تصويتاً'))),
         if ((data['top'] as List).isEmpty)
-          Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'No posts yet.', 'لسه مفيش منشورات.'))),
+          Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'No posts yet.', 'لا توجد منشورات بعد.'))),
         for (final p in data['top'] as List)
           CupertinoListTile(
               title: Text('${p['text']}', maxLines: 2),

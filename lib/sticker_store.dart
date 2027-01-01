@@ -21,7 +21,7 @@ class _StoreState extends State<StickerStore> {
       });
     } catch (e) {
       debugPrint('$e');
-      if (mounted) toast(context, t(context, 'Download failed. Try again.', 'فشل التنزيل. حاول تاني.'));
+      if (mounted) toast(context, t(context, 'Download failed. Try again.', 'فشل التنزيل. حاول مرة أخرى.'));
     }
     if (mounted) setState(() => progress.remove(pack));
   }
@@ -42,7 +42,7 @@ class _StoreState extends State<StickerStore> {
                               errorBuilder: (_, __, ___) => const SizedBox(width: 56, height: 56, child: Icon(CupertinoIcons.cloud))),
                       ])),
                   if (e.value.every(installed))
-                    CupertinoListTile(title: Text(t(context, 'Downloaded', 'اتنزلت')))
+                    CupertinoListTile(title: Text(t(context, 'Downloaded', 'تم التنزيل')))
                   else if (progress[e.key] != null)
                     CupertinoListTile(title: Text('${(progress[e.key]! * 100).round()}%'), trailing: const CupertinoActivityIndicator())
                   else

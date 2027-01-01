@@ -22,14 +22,53 @@ Future<String?> ask(BuildContext context, String title, [String initial = '']) {
           ));
 }
 
-class Ponds extends ConsumerWidget {
+class Ponds extends ConsumerStatefulWidget {
   const Ponds({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<Ponds> createState() => _PondsState();
+}
+
+class _PondsState extends ConsumerState<Ponds> {
+  var query = '', filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
+    final list = s.ponds.keys
+        .where((p) => p.contains(query) && (filter == 'all' || s.joined.contains(p) == (filter == 'joined')))
+        .toList()
+      ..sort();
     return CupertinoPageScaffold(
       navigationBar: const CupertinoNavigationBar(middle: Text('Ponds')),
       child: SafeArea(child: ListView(children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: CupertinoSearchTextField(
+                placeholder: t(context, 'Search Ponds', 'ابحث في Ponds'),
+                onChanged: (v) => setState(() => query = v.trim().toLowerCase()))),
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: CupertinoSlidingSegmentedControl<String>(
+              groupValue: filter,
+              onValueChanged: (v) => setState(() => filter = v!),
+              children: {
+                'all': Text(t(context, 'All', 'الكل')),
+                'joined': Text(t(context, 'Joined', 'المنضم إليها')),
+                'other': Text(t(context, 'Discover', 'اكتشف')),
+              },
+            )),
+        if (list.isEmpty)
+          Padding(padding: const EdgeInsets.all(32), child: Text(t(context, 'No matching Ponds.', 'لا توجد Ponds مطابقة.'), textAlign: TextAlign.center))
+        else
+          CupertinoListSection.insetGrouped(children: [
+            for (final p in list)
+              CupertinoListTile(
+                  leading: const Icon(CupertinoIcons.circle_grid_hex),
+                  title: Text('p/$p'),
+                  subtitle: s.joined.contains(p) ? Text(t(context, 'Joined', 'منضم')) : null,
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondPage(p)))),
+          ]),
         if (s.user != null)
           CupertinoButton(
               child: Text(t(context, 'Create a Pond', 'أنشئ Pond')),
@@ -49,11 +88,6 @@ class Ponds extends ConsumerWidget {
                   });
                 }
               }),
-        for (final p in s.ponds.keys)
-          CupertinoListTile(
-              title: Text('p/$p'),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => PondPage(p)))),
       ])),
     );
   }

@@ -235,7 +235,7 @@ class _GiftsPageState extends State<GiftsPage> {
               content: _art(id, 110),
               actions: [
                 CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
-                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Send', 'ابعت'))),
+                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Send', 'إرسال'))),
               ],
             ));
     if (yes != true || !mounted) return;
@@ -262,13 +262,13 @@ class _GiftsPageState extends State<GiftsPage> {
                   onValueChanged: (v) => setState(() => sending = v ?? false),
                   children: {
                     false: Text(t(context, 'Received', 'المستلمة')),
-                    true: Text(t(context, 'Send a gift', 'ابعت هدية')),
+                    true: Text(t(context, 'Send a gift', 'إرسال هدية')),
                   })),
         Expanded(
           child: all == null
               ? Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
               : shown.isEmpty
-                  ? Center(child: Text(t(context, 'No gifts yet', 'لسه مفيش هدايا')))
+                  ? Center(child: Text(t(context, 'No gifts yet', 'لا توجد هدايا بعد')))
                   : GridView.extent(maxCrossAxisExtent: 130, padding: const EdgeInsets.all(12), childAspectRatio: .72, children: [
                       for (final g in shown)
                         CupertinoButton(

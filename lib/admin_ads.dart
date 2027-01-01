@@ -27,7 +27,7 @@ class _FormState extends State<AdForm> {
     final ok = text.text.trim().isNotEmpty && link?.scheme == 'https' && link!.host.isNotEmpty && d != null && d >= 1 && d <= 365 && n != null && n >= 1 && n <= 20;
     setState(() => error = ok
         ? null
-        : t(context, 'Needs a text, an https link, 1-365 days and 1-20 views.', 'محتاج وصف ورابط https ومدة من 1 إلى 365 يوم وتكرار من 1 إلى 20.'));
+        : t(context, 'Needs a text, an https link, 1-365 days and 1-20 views.', 'يلزم وصف ورابط https ومدة من 1 إلى 365 يوماً وتكرار من 1 إلى 20.'));
     if (!ok) return;
     setState(() => busy = true);
     await sync(context, () async {

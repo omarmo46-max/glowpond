@@ -1,12 +1,12 @@
 import 'gifts.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'me_hub.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'blocked.dart';
 import 'chat.dart';
 import 'community.dart';
-import 'devices.dart';
 import 'feed.dart';
 import 'loading.dart';
 import 'me.dart';
@@ -112,35 +112,10 @@ class _UserPageState extends ConsumerState<UserPage> {
         if (online && info.isNotEmpty)
           CupertinoButton(
               onPressed: () => openGifts(name, own, send: !own),
-              child: Text(own ? t(context, '🎁 My gifts', '🎁 هداياي') : t(context, '🎁 Send a gift', '🎁 ابعت هدية'))),
+              child: Text(own ? t(context, '🎁 My gifts', '🎁 هداياي') : t(context, '🎁 Send a gift', '🎁 إرسال هدية'))),
         if (info['limited'] == true)
           Padding(padding: const EdgeInsets.all(8), child: Text(
-              t(context, 'This person limits who sees their details.', 'صاحب الحساب محدد مين يشوف تفاصيله.'), textAlign: TextAlign.center)),
-        if (online && own && info.isNotEmpty)
-          CupertinoListTile(
-              title: Text(t(context, 'Who sees my profile details', 'مين يشوف تفاصيل صفحتي')),
-              additionalInfo: Text({
-                'all': t(context, 'Everyone', 'الكل'),
-                'following': t(context, 'People I follow', 'اللي بتابعهم'),
-                'none': t(context, 'Only me', 'أنا بس'),
-              }[info['profileView']] ?? ''),
-              onTap: () async {
-                final view = await showCupertinoModalPopup<String>(
-                    context: context,
-                    builder: (c) => CupertinoActionSheet(actions: [
-                          for (final (value, label) in [
-                            ('all', t(c, 'Everyone', 'الكل')),
-                            ('following', t(c, 'People I follow', 'اللي بتابعهم')),
-                            ('none', t(c, 'Only me', 'أنا بس')),
-                          ])
-                            CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, value), child: Text(label)),
-                        ]));
-                if (view == null || !context.mounted) return;
-                await sync(context, () async {
-                  await api('me/profile-view', {'view': view});
-                  await load();
-                });
-              }),
+              t(context, 'This person limits who sees their details.', 'حدّد صاحب الحساب من يمكنه رؤية تفاصيله.'), textAlign: TextAlign.center)),
         if ((info['bio'] ?? '') != '') Text(info['bio'], textAlign: TextAlign.center),
         if (info.isNotEmpty && info['limited'] != true)
           Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
@@ -158,46 +133,16 @@ class _UserPageState extends ConsumerState<UserPage> {
                   }[b] ?? '$b'
               ].join('  '),
               textAlign: TextAlign.center),
-        if (online && own && info.isNotEmpty)
-          CupertinoButton(
-              onPressed: () async {
-                var status = '${info['status'] ?? ''}';
-                final save = await showCupertinoDialog<bool>(
-                    context: context,
-                    builder: (d) => CupertinoAlertDialog(
-                          title: Text(t(d, 'Your status', 'حالتك')),
-                          content: CupertinoTextFormFieldRow(initialValue: status, maxLength: 60, onChanged: (v) => status = v),
-                          actions: [
-                            CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
-                            CupertinoDialogAction(onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Save', 'حفظ'))),
-                          ],
-                        ));
-                if (save != true || !context.mounted) return;
-                await sync(context, () async {
-                  await api('me/status', {'status': status});
-                  await load();
-                });
-              },
-              child: Text(t(context, 'Set status', 'اكتب حالتك'))),
-        if (online && own && info.isNotEmpty)
-          CupertinoListTile(
-              title: Text(t(context, 'Hide my follower counts', 'إخفاء أعداد المتابعين')),
-              trailing: CupertinoSwitch(
-                  value: info['hideFollows'] == true,
-                  onChanged: (v) => sync(context, () async {
-                        await api('me/hide-follows', {'hidden': v});
-                        await load();
-                      }))),
         if (online && s.user != null)
           Wrap(alignment: WrapAlignment.center, children: own
               ? [
-                  CupertinoButton(onPressed: edit, child: Text(t(context, 'Edit profile', 'تعديل الصفحة'))),
+                  CupertinoButton.filled(onPressed: edit, child: Text(t(context, 'Edit profile', 'تعديل الملف الشخصي'))),
+                  CupertinoButton(
+                      onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ProfileSettings(name))),
+                      child: Text(t(context, 'Status and privacy', 'الحالة والخصوصية'))),
                   CupertinoButton(
                       onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const Creator())),
                       child: Text(t(context, 'Creator stats', 'إحصائيات المبدع'))),
-                  CupertinoButton(
-                      onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const Devices())),
-                      child: Text(t(context, 'Your devices', 'أجهزتك'))),
                 ]
               : [
                   CupertinoButton(

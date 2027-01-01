@@ -116,7 +116,7 @@ class _InboxState extends State<Inbox> {
             child: CupertinoTextField(
                 controller: keywords,
                 onChanged: (_) => setState(() => keywordsSaved = false),
-                placeholder: t(context, 'Tell me about these words (comma between)', 'نبهني للكلمات دي (بينها فاصلة)'))),
+                placeholder: t(context, 'Tell me about these words (comma between)', 'نبّهني عند ورود هذه الكلمات (افصل بينها بفاصلة)'))),
         CupertinoButton(
             onPressed: () => sync(context, () async {
                   final list = keywords.text.split(RegExp('[,،]')).map((w) => w.trim()).where((w) => w.isNotEmpty).toList();

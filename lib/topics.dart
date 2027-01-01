@@ -51,7 +51,7 @@ class _TopicsState extends State<Topics> {
           if (topics == null)
             Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
           else if (topics!.isEmpty)
-            Center(child: Text(t(context, 'No topics yet.', 'لسه مفيش مواضيع.'))),
+            Center(child: Text(t(context, 'No topics yet.', 'لا توجد مواضيع بعد.'))),
           for (final x in topics ?? [])
             CupertinoListTile(
                 title: Text('# ${x['title']}'),

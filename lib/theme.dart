@@ -42,7 +42,7 @@ bool still(BuildContext c) =>
 
 /// Colour themes: names, then background and accent for dark and for light.
 const palettes = [
-  (en: 'Pond', ar: 'البركة', dark: navy, light: Color(0xFFF5F6FF), darkAccent: teal, lightAccent: Color(0xFF4B2FD1)),
+  (en: 'Pond', ar: 'البركة', dark: Color(0xFF0F1115), light: Color(0xFFF2F3F5), darkAccent: Color(0xFF6EA8FE), lightAccent: Color(0xFF2563EB)),
   (en: 'Lotus', ar: 'اللوتس', dark: Color(0xFF1E0F1F), light: Color(0xFFFFF4F9), darkAccent: pink, lightAccent: Color(0xFFB8185F)),
   (en: 'Sunset', ar: 'الغروب', dark: Color(0xFF1F130D), light: Color(0xFFFFF7EF), darkAccent: Color(0xFFFFA04D), lightAccent: Color(0xFFA34700)),
   (en: 'Lily', ar: 'ورق الزنبق', dark: Color(0xFF0C1A14), light: Color(0xFFF1FAF4), darkAccent: Color(0xFF6EE787), lightAccent: Color(0xFF176B38)),
@@ -50,7 +50,7 @@ const palettes = [
 
 CupertinoThemeData glowTheme(bool dark, bool arabic, [int theme = 0]) {
   final look = palettes[theme >= 0 && theme < palettes.length ? theme : 0];
-  final ink = dark ? const Color(0xFFF2F3FF) : navy;
+  final ink = dark ? const Color(0xFFE8EAED) : const Color(0xFF17181C);
   final apple = defaultTargetPlatform == TargetPlatform.iOS ||
       defaultTargetPlatform == TargetPlatform.macOS;
   var body = TextStyle(inherit: false, fontSize: 17, color: ink,
@@ -64,7 +64,8 @@ CupertinoThemeData glowTheme(bool dark, bool arabic, [int theme = 0]) {
     brightness: dark ? Brightness.dark : Brightness.light,
     primaryColor: dark ? look.darkAccent : look.lightAccent,
     scaffoldBackgroundColor: dark ? look.dark : look.light,
-    barBackgroundColor: (dark ? look.dark : const Color(0xFFFFFFFF)).withValues(alpha: .72),
+    // Cards and bars sit one step above the background.
+    barBackgroundColor: dark ? Color.alphaBlend(const Color(0x0FFFFFFF), look.dark) : const Color(0xFFFFFFFF),
     textTheme: CupertinoTextThemeData(
       textStyle: body,
       navTitleTextStyle: body.copyWith(fontWeight: FontWeight.w600),
@@ -79,7 +80,7 @@ class Glass extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(16),
         child: BackdropFilter(
           enabled: blur,
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),

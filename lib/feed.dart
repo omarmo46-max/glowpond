@@ -3,6 +3,7 @@ import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'ads.dart';
+import 'me_hub.dart';
 import 'smart.dart';
 import 'more.dart';
 import 'browse.dart';
@@ -55,6 +56,23 @@ class Feed extends ConsumerStatefulWidget {
 
 class _FeedState extends ConsumerState<Feed> {
   bool following = false;
+  Widget bell(BuildContext context) => CupertinoButton(
+      padding: EdgeInsets.zero,
+      onPressed: () => _open(context, const Alerts()),
+      child: const Icon(CupertinoIcons.bell, semanticLabel: 'Notifications'));
+
+  Widget actions(BuildContext context, Store s) => Row(mainAxisSize: MainAxisSize.min, children: [
+        CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => newPost(context, s),
+            child: Icon(CupertinoIcons.plus_circle_fill, size: 28, semanticLabel: t(context, 'New post', 'منشور جديد'))),
+        const SizedBox(width: 8),
+        CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => _open(context, const MePage()),
+            child: Text(t(context, 'You', 'أنت'), style: const TextStyle(fontWeight: FontWeight.w700))),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
@@ -91,14 +109,8 @@ class _FeedState extends ConsumerState<Feed> {
           slivers: [
         CupertinoSliverNavigationBar(
           largeTitle: const Text('Glowpond'),
-          leading: CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: () => _open(context, const Alerts()),
-              child: const Icon(CupertinoIcons.bell, semanticLabel: 'Notifications')),
-          trailing: CupertinoButton(
-              padding: EdgeInsets.zero,
-              onPressed: () => _open(context, s.user == null ? const SignUp() : const Composer()),
-              child: const Icon(CupertinoIcons.square_pencil, semanticLabel: 'New post')),
+          leading: Directionality.of(context) == TextDirection.rtl ? bell(context) : actions(context, s),
+          trailing: Directionality.of(context) == TextDirection.rtl ? actions(context, s) : bell(context),
         ),
         // Bloop dives deeper the further you pull.
         CupertinoSliverRefreshControl(
@@ -202,7 +214,7 @@ class PostCard extends ConsumerWidget {
         },
         child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Text('p/${post.pond}', style: const TextStyle(color: pink, fontWeight: FontWeight.w700)),
+            Text('p/${post.pond}', style: TextStyle(color: CupertinoTheme.of(context).primaryColor, fontWeight: FontWeight.w700)),
             const SizedBox(width: 6),
             Icon(sunny ? CupertinoIcons.sun_max_fill : CupertinoIcons.moon_zzz_fill, size: 16, color: yellow),
             const Spacer(),
@@ -828,7 +840,8 @@ class _PostPageState extends ConsumerState<PostPage> {
 }
 
 class Composer extends ConsumerStatefulWidget {
-  const Composer({super.key, this.initialText = '', this.initialSpans = const []});
+  const Composer({super.key, this.initialText = '', this.initialSpans = const [], this.initialPond});
+  final String? initialPond;
   final String initialText;
   final List<Span> initialSpans;
   @override
@@ -839,7 +852,7 @@ class _ComposerState extends ConsumerState<Composer> {
   final input = TextEditingController();
   var spans = <Span>[];
   var old = '';
-  var pond = 'gaming';
+  late var pond = widget.initialPond ?? 'gaming';
   String? image, video;
   var ai = false;
   String? sticker;
