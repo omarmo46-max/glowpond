@@ -156,8 +156,13 @@ class _ArrivalsState extends State<GiftArrivals> with WidgetsBindingObserver {
     try {
       final fresh = await api('gifts/me/new') as List;
       if (fresh.isNotEmpty && mounted) {
-        await showCupertinoDialog<void>(context: context, barrierDismissible: true, builder: (_) => _Arrival(fresh));
+        final back = await showCupertinoDialog<bool>(context: context, barrierDismissible: true, builder: (_) => _Arrival(fresh));
         await api('gifts/me/seen', {'before': fresh.first['at']});
+        if (back == true && mounted) {
+          // Not awaited, so a later gift can still arrive while the page is open.
+          Navigator.of(context).push(CupertinoPageRoute<void>(
+              builder: (_) => GiftsPage(fresh.first['from'], own: false, send: true)));
+        }
       }
     } catch (_) {
       // Signed out or offline: the next check tries again.
@@ -196,7 +201,11 @@ class _Arrival extends StatelessWidget {
         Text(_label(context, g['gift'])),
         if (gifts.length > 1) Text(t(context, 'and more in your gifts', 'وفي هدايا تانية في صفحة هداياك')),
       ]),
-      actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(t(context, 'Lovely', 'تسلم')))],
+      actions: [
+        CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, true), child: Text(t(context, 'Send one back', 'رد الهدية'))),
+        CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(context, false), child: Text(t(context, 'Lovely', 'تسلم'))),
+      ],
     );
   }
 }
