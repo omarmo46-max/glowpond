@@ -251,7 +251,7 @@ class Settings extends ConsumerWidget {
     return CupertinoPageScaffold(
       child: CustomScrollView(slivers: [
         CupertinoSliverNavigationBar(largeTitle: Text(t(context, 'Settings', 'الإعدادات'))),
-        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(children: [
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Appearance', 'المظهر')), children: [
           row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
           CupertinoListTile(
               title: Text(t(context, 'Color theme', 'لون التطبيق')),
@@ -275,10 +275,9 @@ class Settings extends ConsumerWidget {
               ])),
           row(t(context, 'Animations', 'الحركات'), motionProvider),
           row(t(context, 'Larger text', 'خط أكبر'), bigTextProvider),
-          if (online && ref.watch(storeProvider).user != null)
-            CupertinoListTile(
-                title: Text(t(context, 'Send a complaint', 'إرسال شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
           row(t(context, 'Vibration', 'الاهتزاز'), hapticsProvider),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Home page', 'الصفحة الرئيسية')), children: [
           CupertinoListTile(
               title: Text(t(context, 'Show fresh posts in Hot', 'إظهار المنشورات الجديدة في الرائج')),
               trailing: CupertinoSwitch(
@@ -305,8 +304,12 @@ class Settings extends ConsumerWidget {
                   })),
           row(t(context, 'Compact feed', 'مسافات مضغوطة'), compactProvider),
           row(t(context, 'Reading mode (no avatars or stickers in comments)', 'وضع القراءة (بدون صور وملصقات في التعليقات)'), readingProvider),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'General', 'عام')), children: [
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Account and security', 'الحساب والأمان')), children: [
           if (online && ref.watch(storeProvider).user != null)
             CupertinoListTile(
                 leading: const Icon(CupertinoIcons.link),
@@ -321,6 +324,11 @@ class Settings extends ConsumerWidget {
                 trailing: const CupertinoListTileChevron(),
                 onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
                     builder: (_) => PinSetup(ref.read(storeProvider).user!)))),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'More', 'المزيد')), children: [
+          if (online && ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                title: Text(t(context, 'Send a complaint', 'إرسال شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
           CupertinoListTile(
               leading: const Icon(CupertinoIcons.compass),
               title: Text(t(context, 'Explore and tools', 'استكشاف وأدوات')),

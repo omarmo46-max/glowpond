@@ -201,9 +201,6 @@ class PostCard extends ConsumerWidget {
             duration: Duration(milliseconds: still(context) ? 0 : 450),
             curve: Curves.elasticOut,
             child: Icon(i, semanticLabel: label, color: color)));
-    final joined = s.joined.contains(post.pond);
-    // Pond Weather: a quick read of how busy a pond is.
-    final sunny = s.posts.where((p) => p.pond == post.pond && p.age < 24).isNotEmpty;
     return Padding(
       padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 4 : 12),
       child: GestureDetector(
@@ -214,58 +211,39 @@ class PostCard extends ConsumerWidget {
         },
         child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Text('p/${post.pond}', style: TextStyle(color: CupertinoTheme.of(context).primaryColor, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 6),
-            Icon(sunny ? CupertinoIcons.sun_max_fill : CupertinoIcons.moon_zzz_fill, size: 16, color: yellow),
-            const Spacer(),
-            CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: () {
-                  if (s.user == null) {
-                    _open(context, const SignUp());
-                    return;
-                  }
-                  s.change(() => joined ? s.joined.remove(post.pond) : s.joined.add(post.pond));
-                  // Joining is worth a small celebration.
-                  if (!joined) {
-                    fireflies(context);
-              flyAward(context);
-                    toast(context, t(context, 'Welcome to p/${post.pond}!', 'أهلاً بك في p/${post.pond}!'));
-                  }
-                  sync(context, () => api('ponds/${post.pond}/${joined ? 'leave' : 'join'}', {}));
-                },
-                child: Text(joined ? t(context, 'Joined', 'منضم') : t(context, 'Join', 'انضم'))),
-            button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full)),
-          ]),
-          Row(children: [
             Framed(post.author == s.user ? s.frame : post.frame,
                 child: Avatar(post.author == s.user ? s.avatar : post.avatar,
-                    size: 28, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
-            const SizedBox(width: 6),
-            GestureDetector(
-                onTap: () => _open(context, UserPage(post.author)),
-                child: NameTag(post.author, post.author == s.user ? s.nameFx : post.nameFx)),
-            if (post.coauthor != null)
-              Flexible(child: GestureDetector(
-                  onTap: () => _open(context, UserPage(post.coauthor!)),
-                  child: Text(' + ${post.coauthor}', overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700)))),
-            if (post.userFlair != null)
-              Flexible(child: Text('  ${post.userFlair}', overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: teal, fontSize: 13))),
-            if (s.user != null && s.user != post.author)
+                    size: 40, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(
+                    child: GestureDetector(
+                        onTap: () => _open(context, UserPage(post.author)),
+                        child: NameTag(post.author, post.author == s.user ? s.nameFx : post.nameFx))),
+                if (post.coauthor != null)
+                  Flexible(
+                      child: GestureDetector(
+                          onTap: () => _open(context, UserPage(post.coauthor!)),
+                          child: Text(' + ${post.coauthor}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)))),
+              ]),
+              Text([pondLabel(context, post.pond), if (post.userFlair != null) post.userFlair!].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: CupertinoColors.systemGrey)),
+            ])),
+            if (s.user != null && s.user != post.author && !s.following.contains(post.author))
               CupertinoButton(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                onPressed: () {
-                  s.change(() => s.following.contains(post.author)
-                      ? s.following.remove(post.author)
-                      : s.following.add(post.author));
-                  sync(context, () => api('users/${post.author}/follow', {}));
-                },
-                child: Text(s.following.contains(post.author)
-                    ? t(context, 'Following', 'تتابعه') : t(context, 'Follow', 'متابعة')),
-              ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  onPressed: () {
+                    s.change(() => s.following.add(post.author));
+                    sync(context, () => api('users/${post.author}/follow', {}));
+                  },
+                  child: Text(t(context, 'Follow', 'متابعة'))),
+            button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full)),
           ]),
+          const SizedBox(height: 10),
           if (post.ai)
             Text(t(context, 'Made with AI', 'صُنع بالذكاء الاصطناعي'), style: const TextStyle(color: violet, fontSize: 13)),
           if (post.removed != null && full) const Center(child: BloopScene(Scene.lost)),
@@ -330,7 +308,7 @@ class PostCard extends ConsumerWidget {
             }, post.awarded ? yellow : null),
             if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 26, height: 26, semanticLabel: 'Awards'),
             Text('${post.awards}'),
-            if (online && post.id != null && post.removed == null)
+            if (online && post.id != null && post.removed == null && post.pond != profilePond)
               button(CupertinoIcons.repeat, t(context, 'Repost', 'إعادة نشر'), () {
                 if (s.user == null) {
                   _open(context, const SignUp());
@@ -1010,7 +988,7 @@ class _ComposerState extends ConsumerState<Composer> {
         ),
         child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
           Wrap(children: [
-            for (final p in ref.watch(storeProvider).ponds.keys)
+            for (final p in [profilePond, ...ref.watch(storeProvider).ponds.keys.where((p) => p != profilePond)])
               CupertinoButton(
                   padding: const EdgeInsets.all(8),
                   onPressed: () => setState(() => pond = p),

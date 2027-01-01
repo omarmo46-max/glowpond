@@ -91,3 +91,8 @@ class Glass extends StatelessWidget {
         ),
       );
 }
+
+/// Ordinary posts belong to no community.
+const profilePond = '~me';
+
+String pondLabel(BuildContext c, String pond) => pond == profilePond ? t(c, 'Post', 'منشور عادي') : 'p/$pond';

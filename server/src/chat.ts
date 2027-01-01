@@ -2,7 +2,7 @@ import { flood } from './safety';
 import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Auth, Db, str, userOf, vanishAt } from './core';
+import { Auth, Db, str, userOf, vanishAt, PROFILE } from './core';
 
 export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group|topic):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
@@ -66,6 +66,7 @@ export class ChatApi {
 
   /** Returns who may see the room, or throws. */
   private async access(userId: string, room: string) {
+    if (room === `pond:${PROFILE}`) throw new ForbiddenException('Not a community');
     const [kind, id] = room.split(':');
     if (kind === 'pond') {
       const members = await this.db.membership.findMany({ where: { pondId: id ?? '', banned: false } });

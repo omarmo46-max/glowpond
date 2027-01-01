@@ -8,7 +8,7 @@ import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
 import { sendMail } from './mail';
 import { imageName, videoName } from './media';
-import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str, announce, PENDING, readable, viewer } from './core';
+import { Auth, Db, automod, glowOf, effects, flair, notify, notifyMentions, altTexts, pollEnd, pollPictures, notifyKeywords, oldEnough, pollChoices, scoreHidden, link, publishAt, poll, session, sticker, str, announce, PENDING, readable, viewer, PROFILE, canRead } from './core';
 
 @Controller('auth')
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -275,6 +275,12 @@ export class ContentApi {
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('ponds/:pond/posts') @UseGuards(Auth)
   async create(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
+    // Ordinary posts live in one hidden place that everyone belongs to.
+    if (pondId === PROFILE) {
+      await this.db.pond.upsert({ where: { name: PROFILE }, create: { name: PROFILE }, update: {} });
+      const key = { userId: r.userId, pondId: PROFILE };
+      await this.db.membership.upsert({ where: { userId_pondId: key }, create: key, update: {} });
+    }
     flood(r.userId, 'post', b.text);
     if (pondId === FOLLOWERS) {
       await this.db.pond.upsert({ where: { name: FOLLOWERS }, create: { name: FOLLOWERS }, update: {} });
@@ -325,6 +331,7 @@ export class ContentApi {
     if (home.restricted && m.role === 'MEMBER' && !m.approved) throw new ForbiddenException('Only approved members post here');
     // Content of an older-age pond is never copied into a younger one.
     const from = await this.db.pond.findUnique({ where: { name: source.pondId } });
+    if (source.pondId === PROFILE) throw new ForbiddenException('Ordinary posts cannot be shared to a community');
     if (from?.private) throw new ForbiddenException('Posts from a private pond cannot be shared');
     if ((from?.minAge ?? 13) > home.minAge) throw new ForbiddenException('This post cannot be shared to a pond for younger ages');
     if (await this.db.post.count({ where: { authorId: r.userId, pondId, repostOf: source.id } })) throw new ConflictException('You already shared it there');

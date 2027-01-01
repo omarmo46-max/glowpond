@@ -297,6 +297,10 @@ class _SearchState extends ConsumerState<Search> {
                 s.change(() => s.searches.add(q.replaceAll(',', ' ')));
               },
               child: Text(t(context, 'Save this search', 'احفظ هذا البحث'))),
+        if (q.isEmpty && ref.watch(storeProvider).searches.isNotEmpty)
+          Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Text(t(context, 'Saved searches', 'عمليات البحث المحفوظة'), style: const TextStyle(fontWeight: FontWeight.w700))),
         if (q.isEmpty)
           for (final words in ref.watch(storeProvider).searches)
             CupertinoListTile(

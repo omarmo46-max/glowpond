@@ -62,51 +62,66 @@ class _ChatsState extends ConsumerState<Chats> {
       child: SafeArea(child: s.user == null
           ? Center(child: Text(t(context, 'Sign up to chat.', 'سجّل لتدردش.')))
           : ListView(children: [
-              CupertinoListTile(
-                  leading: const Icon(CupertinoIcons.bookmark_fill),
-                  title: Text(t(context, 'Saved messages', 'الرسائل المحفوظة')),
-                  trailing: const CupertinoListTileChevron(),
-                  onTap: () => Navigator.of(context, rootNavigator: true)
-                      .push(CupertinoPageRoute<void>(builder: (_) => SavedMessages(s.user!)))),
-              for (final p in s.joined)
-                CupertinoListTile(title: Text('p/$p'), trailing: const CupertinoListTileChevron(),
-                    onTap: () => open('pond:$p', 'p/$p')),
               if (online)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: CupertinoTextField(
+                    controller: name,
+                    padding: const EdgeInsets.all(12),
+                    prefix: const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: Icon(CupertinoIcons.person_add)),
+                    placeholder: t(context, 'Message a username', 'راسل اسم مستخدم'),
+                    onSubmitted: (v) => sync(context, () async {
+                      final r = await api('dms/${Uri.encodeComponent(v.trim())}', {});
+                      name.clear();
+                      if (mounted) open('dm:${r['id']}', v.trim());
+                    }),
+                  ),
+                ),
+              CupertinoListSection.insetGrouped(children: [
                 CupertinoListTile(
-                    leading: const Icon(CupertinoIcons.eye_slash),
-                    title: Text(t(context, 'Chat privacy', 'خصوصية الدردشة')),
+                    leading: const Icon(CupertinoIcons.bookmark_fill),
+                    title: Text(t(context, 'Saved messages', 'الرسائل المحفوظة')),
                     trailing: const CupertinoListTileChevron(),
                     onTap: () => Navigator.of(context, rootNavigator: true)
-                        .push(CupertinoPageRoute<void>(builder: (_) => const ChatPrivacy()))),
-              if (online) Padding(
-                padding: const EdgeInsets.all(12),
-                child: CupertinoTextField(
-                  controller: name,
-                  placeholder: t(context, 'Message a username', 'راسل اسم مستخدم'),
-                  onSubmitted: (v) => sync(context, () async {
-                    final r = await api('dms/${Uri.encodeComponent(v.trim())}', {});
-                    name.clear();
-                    if (mounted) open('dm:${r['id']}', v.trim());
-                  }),
-                ),
-              ),
+                        .push(CupertinoPageRoute<void>(builder: (_) => SavedMessages(s.user!)))),
+                if (online)
+                  CupertinoListTile(
+                      leading: const Icon(CupertinoIcons.eye_slash),
+                      title: Text(t(context, 'Chat privacy', 'خصوصية الدردشة')),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: () => Navigator.of(context, rootNavigator: true)
+                          .push(CupertinoPageRoute<void>(builder: (_) => const ChatPrivacy()))),
+              ]),
+              if (dms.isNotEmpty)
+                CupertinoListSection.insetGrouped(header: Text(t(context, 'Direct messages', 'الرسائل الخاصة')), children: [
+                  // Muted conversations move to the bottom.
+                  for (final d in [...dms]..sort((a, b) =>
+                      (s.flags.contains('mutedDm:${a['id']}') ? 1 : 0) - (s.flags.contains('mutedDm:${b['id']}') ? 1 : 0)))
+                    CupertinoListTile(
+                      leading: const Icon(CupertinoIcons.person_circle_fill),
+                      title: Text(d['other']),
+                      trailing: CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          onPressed: () {
+                            final flag = 'mutedDm:${d['id']}';
+                            s.change(() => s.flags.contains(flag) ? s.flags.remove(flag) : s.flags.add(flag));
+                          },
+                          child: Icon(s.flags.contains('mutedDm:${d['id']}') ? CupertinoIcons.bell_slash_fill : CupertinoIcons.bell,
+                              semanticLabel: 'Mute')),
+                      subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
+                      onTap: () => open('dm:${d['id']}', d['other'], d),
+                    ),
+                ]),
               if (online) Groups(open: (room, title) => open(room, title)),
-              // Muted conversations move to the bottom.
-              for (final d in [...dms]..sort((a, b) =>
-                  (s.flags.contains('mutedDm:${a['id']}') ? 1 : 0) - (s.flags.contains('mutedDm:${b['id']}') ? 1 : 0)))
-                CupertinoListTile(
-                  title: Text(d['other']),
-                  trailing: CupertinoButton(
-                      padding: EdgeInsets.zero,
-                      onPressed: () {
-                        final flag = 'mutedDm:${d['id']}';
-                        s.change(() => s.flags.contains(flag) ? s.flags.remove(flag) : s.flags.add(flag));
-                      },
-                      child: Icon(s.flags.contains('mutedDm:${d['id']}')
-                          ? CupertinoIcons.bell_slash_fill : CupertinoIcons.bell, semanticLabel: 'Mute')),
-                  subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
-                  onTap: () => open('dm:${d['id']}', d['other'], d),
-                ),
+              if (s.joined.any((p) => p != profilePond))
+                CupertinoListSection.insetGrouped(header: Text(t(context, 'Community rooms', 'غرف Ponds')), children: [
+                  for (final p in s.joined.where((p) => p != profilePond))
+                    CupertinoListTile(
+                        leading: const Icon(CupertinoIcons.circle_grid_hex),
+                        title: Text('p/$p'),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: () => open('pond:$p', 'p/$p')),
+                ]),
             ])),
     );
   }

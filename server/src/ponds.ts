@@ -1,5 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, glowOf, notify, str } from './core';
+import { Auth, Db, glowOf, notify, str, PROFILE, canRead, readable } from './core';
 
 @Controller()
 export class PondApi {
@@ -45,7 +45,7 @@ export class PondApi {
 
   @Get('ponds')
   async list() {
-    return (await this.db.pond.findMany({ orderBy: { name: 'asc' } })).map((p) => ({ name: p.name, rules: p.rules }));
+    return (await this.db.pond.findMany({ where: { name: { not: PROFILE } }, orderBy: { name: 'asc' } })).map((p) => ({ name: p.name, rules: p.rules }));
   }
 
   private async staff(userId: string, pondId: string) {
@@ -63,6 +63,7 @@ export class PondApi {
   /** Members only, so the list is not public. */
   @Get('ponds/:pond/members') @UseGuards(Auth)
   async people(@Req() r: any, @Param('pond') pondId: string) {
+    if (pondId === PROFILE) throw new ForbiddenException('Not a community');
     const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId } } });
     if (!me || me.banned) throw new ForbiddenException('Join the pond first');
     const rows = await this.db.membership.findMany({ where: { pondId, banned: false }, include: { user: { select: { username: true } } }, orderBy: { role: 'desc' }, take: 200 });
@@ -186,6 +187,7 @@ export class PondApi {
 
   @Post('posts/:id/save') @UseGuards(Auth)
   async save(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    if (b.saved === true && !(await canRead(this.db, r.userId, postId))) throw new NotFoundException();
     const key = { userId: r.userId, postId };
     if (b.saved === true) {
       const p = await this.db.post.findUnique({ where: { id: postId } });
@@ -197,6 +199,7 @@ export class PondApi {
 
   @Post('posts/:id/hide') @UseGuards(Auth)
   async hide(@Req() r: any, @Param('id') postId: string, @Body() b: any) {
+    if (b.hidden !== false && !(await canRead(this.db, r.userId, postId))) throw new NotFoundException();
     const key = { userId: r.userId, postId };
     if (b.hidden === false) await this.db.hidden.deleteMany({ where: key });
     else {
@@ -210,11 +213,14 @@ export class PondApi {
   async hidden(@Req() r: any) {
     const rows = await this.db.hidden.findMany({ where: { userId: r.userId }, include: { post: { include: { author: { select: { username: true } } } } } });
     // A removed post keeps its row but never shows its text again.
-    return rows.map(({ post: p }) => ({ id: p.id, pond: p.pondId, author: p.author.username, text: p.removed ? '' : p.text }));
+    const open = await this.db.post.findMany({ where: { id: { in: rows.map((x) => x.postId) }, AND: [await readable(this.db, r.userId)] }, select: { id: true } });
+    const seen = new Set(open.map((p) => p.id));
+    return rows.map(({ post: p }) => ({ id: p.id, pond: p.pondId, author: p.author.username, text: p.removed || !seen.has(p.id) ? '' : p.text }));
   }
 
   @Post('posts/:id/award') @UseGuards(Auth)
   async award(@Req() r: any, @Param('id') postId: string) {
+    if (!(await canRead(this.db, r.userId, postId))) throw new NotFoundException();
     const p = await this.db.post.findUnique({ where: { id: postId } });
     if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
     if (p.authorId === r.userId) throw new ForbiddenException('You cannot award yourself');

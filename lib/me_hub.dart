@@ -24,7 +24,11 @@ Future<void> newPost(BuildContext context, Store s) async {
       context: context,
       builder: (c) => CupertinoActionSheet(
             title: Text(t(c, 'Where do you want to post?', 'أين تريد النشر؟')),
-            actions: [for (final p in ponds.take(12)) CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, p), child: Text('p/$p'))],
+            message: Text(t(c, 'An ordinary post is seen by your followers and their followers.', 'المنشور العادي يراه متابعوك ومتابعوهم.')),
+            actions: [
+              CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, profilePond), child: Text(pondLabel(c, profilePond))),
+              for (final p in ponds.where((p) => p != profilePond).take(12)) CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, p), child: Text('p/$p'))
+            ],
             cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
           ));
   if (pond != null && context.mounted) _go(context, Composer(initialPond: pond));

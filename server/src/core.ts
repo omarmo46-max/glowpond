@@ -258,21 +258,29 @@ export async function announce(db: Db, p: { pondId: string; authorId: string; te
 /** The place for posts that belong to no pond: they are for followers only. */
 export const FOLLOWERS = '~me';
 
-/** Posts this person may read: public ponds, private ponds they belong to, and followers-only posts
- * of people they follow who have not blocked them. */
+/** The place of ordinary posts, which belong to no community. */
+export const PROFILE = '~me';
+
+/**
+ * What this person may read. Community posts: public ponds, plus private ponds they belong to.
+ * Ordinary posts: their own, those of people they follow, and of people those follow.
+ */
 export async function readable(db: Db, userId: string) {
-  if (!userId) return { followersOnly: false, pond: { private: false } };
+  const pond = { pond: userId ? { OR: [{ private: false }, { members: { some: { userId, banned: false } } }] } : { private: false } };
+  if (!userId) return { AND: [pond, { pondId: { not: PROFILE } }] };
   const me = await db.user.findUnique({ where: { id: userId }, select: { username: true } });
-  const followed = (await db.follow.findMany({ where: { followerId: userId }, select: { followed: true } })).map((f) => f.followed);
-  const blockedBy = (await db.block.findMany({ where: { blocked: me?.username ?? '' }, select: { blockerId: true } })).map((x) => x.blockerId);
-  return {
-    pond: { OR: [{ private: false }, { members: { some: { userId, banned: false } } }] },
-    OR: [
-      { followersOnly: false },
-      { authorId: userId },
-      { author: { username: { in: followed } }, authorId: { notIn: blockedBy } },
-    ],
-  };
+  const first = (await db.follow.findMany({ where: { followerId: userId }, select: { followed: true } })).map((f) => f.followed);
+  const friends = await db.user.findMany({ where: { username: { in: first } }, select: { id: true } });
+  const second = await db.follow.findMany({ where: { followerId: { in: friends.map((u) => u.id) } }, select: { followed: true }, take: 5000 });
+  const names = [...new Set([...first, ...second.map((f) => f.followed)])];
+  // Someone who blocked this person is not shown to them through a friend.
+  const blockers = (await db.block.findMany({ where: { blocked: me?.username ?? '' }, select: { blockerId: true } })).map((x) => x.blockerId);
+  return { AND: [pond, { OR: [{ pondId: { not: PROFILE } }, { authorId: userId }, { authorId: { notIn: blockers }, author: { username: { in: names } } }] }] };
+}
+
+/** Whether this person may open one post. */
+export async function canRead(db: Db, userId: string, postId: string) {
+  return (await db.post.count({ where: { id: postId, AND: [await readable(db, userId)] } })) > 0;
 }
 
 /** The signed-in person on a public route, or '' for a visitor. */
