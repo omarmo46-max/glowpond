@@ -72,6 +72,8 @@ export class AuthApi {
     }
     if (u) {
       await secondStep(this.db, u, b.totp);
+    // Said only after the password was proven, so it reveals nothing to others.
+    if (u.suspendedAt) throw new ForbiddenException('This account is suspended');
       if (!linked && !u[key]) await this.db.user.update({ where: { id: u.id }, data: { [key]: sub } });
       if (u.deleteAt || u.pausedAt) await this.db.user.update({ where: { id: u.id }, data: { deleteAt: null, pausedAt: null } });
       return session(u.id, u.tokenVersion);
@@ -148,6 +150,14 @@ export class ContentApi {
     const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId, pondId } } });
     if (m?.banned) throw new ForbiddenException('You are banned from this pond');
     return m;
+  }
+
+  /** A block stops both sides from replying to, voting on or sharing each other. */
+  private async notBlocked(userId: string, otherId: string) {
+    if (userId === otherId) return;
+    const [a, b] = await Promise.all([userId, otherId].map((id) => this.db.user.findUniqueOrThrow({ where: { id }, select: { username: true } })));
+    if (await this.db.block.count({ where: { OR: [{ blockerId: userId, blocked: b.username }, { blockerId: otherId, blocked: a.username }] } }))
+      throw new ForbiddenException('You cannot interact with this person');
   }
 
   /** With REQUIRE_VERIFIED_EMAIL=1, only confirmed addresses may write. */
@@ -333,6 +343,7 @@ export class ContentApi {
     if (from?.private) throw new ForbiddenException('Posts from a private pond cannot be shared');
     if ((from?.minAge ?? 13) > home.minAge) throw new ForbiddenException('This post cannot be shared to a pond for younger ages');
     if (await this.db.post.count({ where: { authorId: r.userId, pondId, repostOf: source.id } })) throw new ConflictException('You already shared it there');
+    await this.notBlocked(r.userId, source.authorId);
     const text = str(b.text ?? '', 1000, 0).trim();
     await this.check(pondId, text, source.text);
     const held = home.approval && m.role === 'MEMBER';
@@ -347,6 +358,7 @@ export class ContentApi {
     const p = await this.post(postId, r.userId);
     await this.member(r.userId, p.pondId);
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
+    if (b.value !== 0) await this.notBlocked(r.userId, p.authorId);
     const key = { userId: r.userId, postId };
     // Stops one account from pushing one person up or down: 20 new votes on them a day.
     if (b.value !== 0 && p.authorId !== r.userId && !(await this.db.vote.findUnique({ where: { userId_postId: key } }))
@@ -423,6 +435,8 @@ export class ContentApi {
     const parentId = b.parentId ? String(b.parentId) : null;
     if (parentId && !(await this.db.comment.findFirst({ where: { id: parentId, postId } }))) throw new BadRequestException();
     const parent = parentId ? await this.db.comment.findUnique({ where: { id: parentId } }) : null;
+    await this.notBlocked(r.userId, p.authorId);
+    if (parent) await this.notBlocked(r.userId, parent.authorId);
     const text = str(b.text, 5000, sticker(b.sticker) || videoName(b.video) || imageName(b.image) ? 0 : 1);
     await this.check(p.pondId, text);
     const created = await this.db.comment.create({ data: { postId, parentId, authorId: r.userId, text, sticker: sticker(b.sticker), video: videoName(b.video), image: imageName(b.image), effects: effects(b.effects, text.length, 2) } });
@@ -437,12 +451,14 @@ export class ContentApi {
   }
 
   @Post('comments/:id/vote') @UseGuards(Auth)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async voteComment(@Req() r: any, @Param('id') commentId: string, @Body() b: any) {
     const c = await this.db.comment.findUnique({ where: { id: commentId } });
-    if (!c) throw new NotFoundException();
+    if (!c || c.deleted) throw new NotFoundException();
     const p = await this.post(c.postId, r.userId);
     await this.member(r.userId, p.pondId);
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
+    if (b.value !== 0) await this.notBlocked(r.userId, c.authorId);
     const key = { userId: r.userId, commentId };
     await this.db.commentVote.upsert({ where: { userId_commentId: key }, create: { ...key, value: b.value }, update: { value: b.value } });
     return { ok: true };

@@ -54,7 +54,7 @@ const LABELS={users:'كل المستخدمين',newUsers:'جدد هذا الأس
 const ROLE={'':'مستخدم',support:'دعم',moderator:'مشرف',admin:'أدمن',owner:'مالك'};
 function roleBox(u){const s=el('select');for(const k of ['','support','moderator','admin','owner'])s.append(new Option(ROLE[k],k));s.value=u.role||'';
   s.onchange=()=>{if(confirm('تغيير صلاحية '+u.username+'؟'))act('admin/role',{id:u.id,role:s.value})();else s.value=u.role||''};return s}
-const act=(path,body,ask)=>()=>(!ask||confirm(ask))&&run(async()=>{await api(path,body);say('تم');await show(current)});
+const act=(path,body,ask)=>()=>(!ask||confirm(ask))&&run(async()=>{await api(path,body);say('تم');await show(current);await badges()});
 let current='stats';
 function card(text,...buttons){const c=el('div',text,null,'card'),row=el('div',null,null,'row');row.append(...buttons.map(([t,f])=>el('button',t,f,/حذف|^إيقاف|إغلاق/.test(t)?'danger':null)));c.append(row);return c}
 const info=o=>Object.entries(o).filter(([k])=>!['id','password'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join('\n');
@@ -85,6 +85,7 @@ async function show(tab,q=''){
   bar.append(filter,el('button','تحديث',()=>run(()=>show(tab,q))));
   $('main').replaceChildren(...out)}
 async function start(){me=await api('admin/me');document.body.className='in';
-  $('nav').replaceChildren(el('b','Glowpond · '+ROLE[me.role]),...Object.entries(tabs).filter(([k])=>me.can.includes(k)).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));await show('stats')}
+  $('nav').replaceChildren(el('b','Glowpond · '+ROLE[me.role]),...Object.entries(tabs).filter(([k])=>me.can.includes(k)).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));await show('stats');badges()}
+async function badges(){for(const k of ['reports','complaints'])if(me.can.includes(k)){const n=(await api('admin/'+k)).length,b=$('nav').querySelector('[data-tab='+k+']');if(b)b.textContent=tabs[k]+(n?' ('+n+')':'')}}
 store.token?run(start).then(()=>{if(!me.role)login()}):login();
 </script></body></html>
