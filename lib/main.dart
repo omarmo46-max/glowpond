@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'browse.dart';
 import 'consent.dart';
 import 'device.dart';
+import 'feedback.dart';
 import 'shell_ui.dart';
 import 'sticker_store.dart';
 import 'errors.dart';

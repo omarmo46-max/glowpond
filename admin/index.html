@@ -38,7 +38,9 @@ async function show(tab,q=''){
   const bar=el('div',null,null,'row');out.push(bar);
   if(tab==='users'){const s=input('ابحث باسم المستخدم','search',q);s.onchange=()=>run(()=>show(tab,s.value));bar.append(s)}
   if(tab==='contests'){const t=input('عنوان المسابقة'),d=input('الأيام','number','7');bar.append(t,d,el('button','إنشاء',act('admin/contests',{get title(){return t.value},get days(){return +d.value}})))}
-  if(tab==='ads'){const t=input('نص الإعلان'),u=input('https://','url'),d=input('الأيام','number','7');bar.append(t,u,d,el('button','إنشاء',act('admin/ads',{get text(){return t.value},get url(){return u.value},get days(){return +d.value},perRun:3,placement:'feed'})))}
+  if(tab==='ads'){const t=input('نص الإعلان'),u=input('https://','url'),d=input('مدة العرض بالأيام','number','7'),n=input('مرات الظهور (1-20)','number','3'),f=input('صورة','file'),where=el('select');f.accept='image/*';where.append(new Option('الرئيسية','feed'),new Option('داخل المنشور','post'));let image;
+    f.onchange=()=>run(async()=>{const form=new FormData();form.append('file',f.files[0]);const r=await fetch(store.url+'/media',{method:'POST',headers:{Authorization:'Bearer '+store.token},body:form});const j=await r.json();if(!r.ok)throw Error(j.message);image=j.name;alert('تم رفع الصورة')});
+    bar.append(t,u,d,n,where,f,el('button','إنشاء',act('admin/ads',{get text(){return t.value},get url(){return u.value},get days(){return +d.value},get perRun(){return +n.value},get placement(){return where.value},get image(){return image}})))}
   if(list.length)bar.append(el('button','تصدير CSV',()=>csv(list)));
   else out.push(el('div','لا يوجد شيء',null,'card'));
   for(const i of list){
@@ -48,6 +50,8 @@ async function show(tab,q=''){
       :tab==='complaints'?[['تمت',act('admin/complaints/'+i.id+'/done',{})]]
       :tab==='ads'?[['حذف',act('admin/ads/'+i.id+'/delete',{},'تحذف الإعلان؟')]]:[];
     out.push(card(info(i),...b))}
+  const filter=input('فلترة النتائج','search');filter.oninput=()=>document.querySelectorAll('main > .card').forEach(c=>c.hidden=!c.textContent.toLowerCase().includes(filter.value.toLowerCase()));
+  bar.append(filter,el('button','تحديث',()=>run(()=>show(tab,q))));
   $('main').replaceChildren(...out)}
 function start(){$('nav').replaceChildren(...Object.entries(tabs).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));run(()=>show('stats'))}
 store.token?start():login();
