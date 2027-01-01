@@ -140,18 +140,15 @@ class _AppState extends ConsumerState<GlowpondApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (c, child) {
         Haptics.on = ref.watch(hapticsProvider);
-        return MediaQuery(
+        return compactUi(c, bigger: ref.watch(bigTextProvider), Builder(builder: (c) => MediaQuery(
         data: MediaQuery.of(c).copyWith(
             disableAnimations: !ref.watch(motionProvider) || MediaQuery.disableAnimationsOf(c),
-            // Added on top of the phone's own text size.
-            textScaler: ref.watch(bigTextProvider)
-                ? TextScaler.linear(MediaQuery.textScalerOf(c).scale(1) * 1.2)
-                : MediaQuery.textScalerOf(c)),
+            ),
         child: Stack(fit: StackFit.expand, children: [
           AppLock(user: ref.watch(storeProvider).user, child: child!),
           if (celebrating != null) Celebrate(celebrating!, onDone: endParty),
         ]),
-      );
+      )));
       },
       home: splash
           ? const Splash()

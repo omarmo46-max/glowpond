@@ -108,6 +108,7 @@ void main() {
                 locale: Locale(ar ? 'ar' : 'en'),
                 supportedLocales: const [Locale('en'), Locale('ar')],
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                builder: (c, child) => compactUi(c, child!),
                 home: entry.value())));
         for (var i = 0; i < 4; i++) {
           await tester.runAsync(() async {

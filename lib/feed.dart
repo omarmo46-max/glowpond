@@ -67,7 +67,7 @@ class _FeedState extends ConsumerState<Feed> {
         CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => newPost(context, s),
-            child: Icon(CupertinoIcons.plus_circle_fill, size: 28, semanticLabel: t(context, 'New post', 'منشور جديد'))),
+            child: Icon(CupertinoIcons.plus_circle_fill, size: 24, semanticLabel: t(context, 'New post', 'منشور جديد'))),
         const SizedBox(width: 8),
         CupertinoButton(
             padding: EdgeInsets.zero,
@@ -119,7 +119,7 @@ class _FeedState extends ConsumerState<Feed> {
                   child: GestureDetector(
                     onTap: () => _open(context, const Search()),
                     child: Container(
-                      height: 42,
+                      height: 38,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(21), border: Border.all(color: CupertinoColors.systemGrey.withOpacity(.4))),
@@ -215,7 +215,7 @@ class PostCard extends ConsumerWidget {
     final s = ref.watch(storeProvider);
     Widget button(IconData i, String label, VoidCallback f, [Color? color]) => CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size(36, 36),
+        minimumSize: const Size(32, 32),
         onPressed: () {
           Haptics.selectionClick();
           play(ref, label == 'Free award' ? 'award' : s.tapSound);
@@ -226,7 +226,7 @@ class PostCard extends ConsumerWidget {
             scale: color == null ? 1 : 1.22,
             duration: Duration(milliseconds: still(context) ? 0 : 450),
             curve: Curves.elasticOut,
-            child: Icon(i, size: 20, semanticLabel: label, color: color ?? CupertinoTheme.of(context).textTheme.textStyle.color)));
+            child: Icon(i, size: 18, semanticLabel: label, color: color ?? CupertinoTheme.of(context).textTheme.textStyle.color)));
     // Outlined capsule around a group of actions.
     final line = CupertinoColors.systemGrey.withOpacity(.3);
     Widget pill(List<Widget> items) => Container(
@@ -250,7 +250,7 @@ class PostCard extends ConsumerWidget {
           Row(children: [
             Framed(post.author == s.user ? s.frame : post.frame,
                 child: Avatar(post.author == s.user ? s.avatar : post.avatar,
-                    size: 30, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
+                    size: 28, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
             const SizedBox(width: 8),
             Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -294,7 +294,7 @@ class PostCard extends ConsumerWidget {
                 onPressed: () => _open(context, SeriesPage(post.author, post.series)),
                 child: Text('📚 ${post.series}')),
           DefaultTextStyle.merge(
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: s.flags.contains('reading') ? 1.8 : 1.4),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: s.flags.contains('reading') ? 1.8 : 1.4),
               child: FxText(post.text, post.fx)),
           if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
@@ -336,10 +336,10 @@ class PostCard extends ConsumerWidget {
             ]),
             pill([CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              minimumSize: const Size(36, 36),
+              minimumSize: const Size(32, 32),
               onPressed: full ? null : () => _open(context, PostPage(post)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(CupertinoIcons.chat_bubble, size: 20, semanticLabel: t(context, 'Comments', 'التعليقات'), color: CupertinoTheme.of(context).textTheme.textStyle.color),
+                Icon(CupertinoIcons.chat_bubble, size: 18, semanticLabel: t(context, 'Comments', 'التعليقات'), color: CupertinoTheme.of(context).textTheme.textStyle.color),
                 const SizedBox(width: 6),
                 // Offline posts have no server count, so use what is loaded.
                 Text('${post.commentCount > post.comments.length ? post.commentCount : post.comments.length}',
@@ -524,7 +524,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   Widget arrow(Comment c, int value, IconData icon, String label, Color color) => CupertinoButton(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       onPressed: () => rate(c, value),
-      child: Icon(icon, size: 20, semanticLabel: label, color: c.vote == value ? color : null));
+      child: Icon(icon, size: 18, semanticLabel: label, color: c.vote == value ? color : null));
 
   @override
   void initState() {

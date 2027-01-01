@@ -76,16 +76,16 @@ class _TabsState extends State<FloatingTabs> {
                                 onTap: () => select(n),
                                 child: AnimatedContainer(
                                   duration: Duration(milliseconds: still(context) ? 0 : 200),
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  padding: const EdgeInsets.symmetric(vertical: 5),
                                   decoration: BoxDecoration(
                                       color: (dark ? CupertinoColors.white : CupertinoColors.black).withValues(alpha: n == index ? .12 : 0),
                                       borderRadius: BorderRadius.circular(26)),
                                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(item.$1, size: 26, color: n == index ? theme.primaryColor : muted),
+                                    Icon(item.$1, size: 22, color: n == index ? theme.primaryColor : muted),
                                     Text(item.$2,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.textStyle.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: n == index ? theme.primaryColor : muted)),
+                                        style: theme.textTheme.textStyle.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: n == index ? theme.primaryColor : muted)),
                                   ]),
                                 ),
                               ),

@@ -69,7 +69,7 @@ CupertinoThemeData glowTheme(bool dark, bool arabic, [int theme = 0]) {
     textTheme: CupertinoTextThemeData(
       textStyle: body,
       navTitleTextStyle: body.copyWith(fontWeight: FontWeight.w600),
-      navLargeTitleTextStyle: body.copyWith(fontSize: 34, fontWeight: FontWeight.w800),
+      navLargeTitleTextStyle: body.copyWith(fontSize: 28, fontWeight: FontWeight.w800),
     ),
   );
 }
@@ -96,3 +96,13 @@ class Glass extends StatelessWidget {
 const profilePond = '~me';
 
 String pondLabel(BuildContext c, String pond) => pond == profilePond ? t(c, 'Post', 'منشور عادي') : 'p/$pond';
+
+/// One place that sets how compact the whole app is. Applied on top of the phone's own text size.
+const uiTextScale = .9;
+
+Widget compactUi(BuildContext context, Widget child, {bool bigger = false}) {
+  final media = MediaQuery.of(context);
+  return MediaQuery(
+      data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * uiTextScale * (bigger ? 1.2 : 1))),
+      child: IconTheme.merge(data: const IconThemeData(size: 21), child: child));
+}
