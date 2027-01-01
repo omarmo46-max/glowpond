@@ -282,11 +282,6 @@ export class ContentApi {
       await this.db.membership.upsert({ where: { userId_pondId: key }, create: key, update: {} });
     }
     flood(r.userId, 'post', b.text);
-    if (pondId === FOLLOWERS) {
-      await this.db.pond.upsert({ where: { name: FOLLOWERS }, create: { name: FOLLOWERS }, update: {} });
-      const key = { userId: r.userId, pondId };
-      await this.db.membership.upsert({ where: { userId_pondId: key }, create: key, update: {} });
-    }
     if ((await this.db.pond.findUnique({ where: { name: pondId } }))?.closed) throw new ForbiddenException('This pond is closed to new posts');
     const need = (await this.db.pond.findUnique({ where: { name: pondId } }))?.minGlow ?? 0;
     if (need > 0 && (await glowOf(this.db, r.userId)) < need) throw new ForbiddenException(`You need ${need} Glow to post here`);

@@ -255,9 +255,6 @@ export async function announce(db: Db, p: { pondId: string; authorId: string; te
   for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
 }
 
-/** The place for posts that belong to no pond: they are for followers only. */
-export const FOLLOWERS = '~me';
-
 /** The place of ordinary posts, which belong to no community. */
 export const PROFILE = '~me';
 

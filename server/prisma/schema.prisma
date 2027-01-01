@@ -113,7 +113,6 @@ model Post {
   removed   String?
   editedAt  DateTime?
   locked    Boolean   @default(false)
-  followersOnly Boolean @default(false)
   pinned    Boolean   @default(false)
   commentMode String? // null, 'qa' or 'contest'
   image     String?
