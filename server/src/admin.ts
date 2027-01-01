@@ -1,15 +1,45 @@
 import { BadRequestException, Body, CanActivate, Controller, ExecutionContext, Get, Injectable, Post, Query, Req, Param, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import * as argon2 from 'argon2';
+import { randomBytes } from 'crypto';
 import { Auth, Db, str } from './core';
 import { imageName } from './media';
 
-/** Platform admins are listed by user id, never by a claimable name. */
+/** What each staff role may open. Owners also manage roles. */
+export const ROLES: Record<string, string[]> = {
+  owner: ['me', 'stats', 'reports', 'resolve', 'users', 'suspend', 'role', 'ponds', 'pond', 'complaints', 'ads', 'contests', 'errors', 'log'],
+  admin: ['me', 'stats', 'reports', 'resolve', 'users', 'suspend', 'ponds', 'pond', 'complaints', 'ads', 'contests', 'errors', 'log'],
+  moderator: ['me', 'stats', 'reports', 'resolve', 'users', 'suspend', 'ponds', 'complaints'],
+  support: ['me', 'stats', 'users', 'complaints'],
+};
+
+const owners = () => (process.env.ADMIN_IDS ?? '').split(',').filter(Boolean);
+/** ADMIN_IDS are always owners; everyone else gets the role stored on the account. */
+const roleOf = async (db: Db, id: string) =>
+  owners().includes(id) ? 'owner' : (await db.user.findUnique({ where: { id }, select: { role: true } }))?.role ?? '';
+
 @Injectable()
 export class Admin implements CanActivate {
-  canActivate(ctx: ExecutionContext) {
-    const ids = (process.env.ADMIN_IDS ?? '').split(',').filter(Boolean);
-    return ids.includes(ctx.switchToHttp().getRequest().userId);
+  constructor(private db: Db) {}
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest();
+    req.role = await roleOf(this.db, req.userId);
+    const area = String(req.path).split('/')[2] ?? '';
+    return ROLES[req.role]?.includes(area.toLowerCase()) ?? false;
   }
+}
+
+/** Creates the first owner from ADMIN_EMAIL and ADMIN_PASSWORD. An existing account is promoted only if that password is its own. */
+export async function seedOwner(db: Db) {
+  const email = process.env.ADMIN_EMAIL?.toLowerCase(), password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) return;
+  if (password.length < 12) return console.error('ADMIN_PASSWORD needs at least 12 characters');
+  const u = await db.user.findUnique({ where: { email } });
+  if (!u) {
+    await db.user.create({ data: { email, username: 'gp_' + randomBytes(4).toString('hex'), password: await argon2.hash(password), birthDate: new Date('1990-01-01'), verified: true, role: 'owner' } });
+  } else if (await argon2.verify(u.password, password)) {
+    await db.user.update({ where: { id: u.id }, data: { role: 'owner' } });
+  } else console.error('ADMIN_EMAIL belongs to an account with another password');
 }
 
 @Controller('admin')
@@ -29,6 +59,21 @@ export class AdminApi {
     if (!joined.length) return 0;
     const back = await this.db.session.findMany({ where: { userId: { in: joined.map((u) => u.id) }, lastAt: { gte: new Date(now - 7 * day) } }, distinct: ['userId'], select: { userId: true } });
     return Math.round((back.length * 100) / joined.length);
+  }
+
+  @Get('me')
+  me(@Req() r: any) {
+    return { role: r.role, can: ROLES[r.role] };
+  }
+
+  @Post('role')
+  async role(@Req() r: any, @Body() b: any) {
+    const id = str(b.id, 50), role = str(b.role, 20, 0);
+    if (role && !Object.prototype.hasOwnProperty.call(ROLES, role)) throw new BadRequestException('Unknown role');
+    if (id === r.userId || owners().includes(id)) throw new BadRequestException('This role cannot be changed here');
+    await this.db.user.update({ where: { id }, data: { role } });
+    await this.log(r.userId, `role.${role || 'none'}`, id);
+    return { ok: true };
   }
 
   @Get('ads')
@@ -90,14 +135,14 @@ export class AdminApi {
 
   @Get('users')
   async users(@Query('q') q?: string) {
-    const rows = await this.db.user.findMany({ where: { username: { contains: String(q ?? '').toLowerCase() } }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, username: true, suspendedAt: true } });
-    return rows.map((u) => ({ id: u.id, username: u.username, suspended: u.suspendedAt !== null }));
+    const rows = await this.db.user.findMany({ where: { username: { contains: String(q ?? '').toLowerCase() } }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, username: true, suspendedAt: true, role: true, createdAt: true } });
+    return rows.map((u) => ({ id: u.id, username: u.username, suspended: u.suspendedAt !== null, role: owners().includes(u.id) ? 'owner' : u.role, joined: u.createdAt }));
   }
 
   @Post('suspend')
   async suspend(@Req() r: any, @Body() b: any) {
     const id = str(b.id, 50);
-    if ((process.env.ADMIN_IDS ?? '').split(',').includes(id)) throw new BadRequestException('Admins cannot be suspended');
+    if (await roleOf(this.db, id)) throw new BadRequestException('Staff cannot be suspended; remove the role first');
     await this.db.user.update({ where: { id }, data: { suspendedAt: b.suspended === true ? new Date() : null } });
     await this.log(r.userId, b.suspended === true ? 'user.suspend' : 'user.restore', id);
     return { ok: true };

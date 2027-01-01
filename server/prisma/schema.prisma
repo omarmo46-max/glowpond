@@ -38,6 +38,7 @@ model User {
   keywords    String[]  @default([])
   status      String    @default("")
   suspendedAt DateTime?
+  role        String    @default("") // staff role on the web dashboard
   complaints  Complaint[]
   consents    Consent[]
   renamedAt   DateTime?

@@ -17,7 +17,7 @@ import { MediaApi } from './media';
 import { SearchApi } from './search';
 import { BotsApi } from './bots';
 import { ConsentApi, retention } from './safety';
-import { Admin, AdminApi, ErrorApi, PublicAdminApi } from './admin';
+import { Admin, AdminApi, ErrorApi, PublicAdminApi, seedOwner } from './admin';
 import { CoauthorApi } from './coauthor';
 import { GiftApi } from './gifts';
 import { DevicesApi } from './devices';
@@ -40,11 +40,14 @@ class App {}
 async function start() {
   secret();
   const app = await NestFactory.create(App);
+  // Behind a hosting proxy, rate limits must count each visitor, not the proxy.
+  if (process.env.TRUST_PROXY) app.getHttpAdapter().getInstance().set('trust proxy', Number(process.env.TRUST_PROXY));
   // Only the web admin page needs cross-origin access; the mobile app does not.
   if (process.env.CORS_ORIGIN) app.enableCors({ origin: process.env.CORS_ORIGIN.split(',') });
   const db = app.get(Db);
   for (const name of ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
     await db.pond.upsert({ where: { name }, create: { name }, update: {} });
+  await seedOwner(db);
   await purge(db);
   await retention(db);
   setInterval(() => retention(db).catch(console.error), 6 * 60 * 60 * 1000);

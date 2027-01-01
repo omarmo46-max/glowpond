@@ -2,30 +2,61 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src https: http://localhost:3000">
 <style>
 body{margin:0;background:#0f1115;color:#eee;font:14px system-ui}nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#181b21;position:sticky;top:0}
-main{max-width:900px;margin:auto;padding:12px}button,input,select{font:inherit;color:inherit;background:#242933;border:1px solid #333a47;border-radius:10px;padding:8px 12px}
+main{max-width:1000px;width:100%;margin:auto;padding:16px;box-sizing:border-box}
+body.in{display:grid;grid-template-columns:210px 1fr;align-items:start}.in nav{flex-direction:column;height:100vh;box-sizing:border-box}
+@media(max-width:700px){body.in{display:block}.in nav{flex-direction:row;height:auto}}
+.danger{background:#7f1d1d}.demo{background:#78350f;padding:8px 12px;border-radius:10px}#toast{position:fixed;bottom:16px;left:16px;right:16px;background:#3b82f6;padding:12px;border-radius:12px}#toast:empty{display:none}
+button,input,select{font:inherit;color:inherit;background:#242933;border:1px solid #333a47;border-radius:10px;padding:8px 12px}
 button{cursor:pointer}button.on{background:#3b82f6}.card{background:#181b21;border-radius:14px;padding:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.grid b{display:block;font-size:24px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-</style></head><body><nav id="nav"></nav><main id="main"></main><script>
+</style></head><body><nav id="nav"></nav><main id="main"></main><div id="toast" role="status"></div><script>
 const $=id=>document.getElementById(id), store=sessionStorage;
 const el=(tag,text,on,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(on)e.onclick=on;if(cls)e.className=cls;return e};
 const input=(ph,type='text',value='')=>Object.assign(el('input'),{placeholder:ph,type,value});
+const say=m=>{$('toast').textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>$('toast').textContent='',4000)};
+const AREAS={owner:'stats reports users ponds complaints ads contests errors log suspend role pond',admin:'stats reports users ponds complaints ads contests errors log suspend pond'};
+let demo=null,me={role:'',can:[]};
+const sample=()=>({stats:{users:1240,newUsers:86,activeUsers:512,posts:3410,comments:9022,ponds:18,back7:41,back30:27},
+  users:[{id:'1',username:'luna',suspended:false,role:'moderator'},{id:'2',username:'mossy',suspended:false,role:''}],
+  reports:[{type:'post',id:'p1',text:'منشور تجريبي مبلغ عنه',reason:'spam'}],ponds:[{name:'gaming',closed:false,members:320},{name:'food',closed:false,members:210}],
+  complaints:[{id:'c1',username:'mossy',text:'شكوى تجريبية'}],ads:[],contests:[],errors:[],log:[]});
+function fake(path,body){
+  const [,a,b]=path.split('?')[0].split('/');
+  if(a==='me')return{role:'owner',can:AREAS.owner.split(' ')};
+  if(!body)return demo[a||'contests'];
+  const drop=(k,id)=>demo[k]=demo[k].filter(x=>x.id!==id);
+  if(a==='suspend')demo.users.find(u=>u.id===body.id).suspended=body.suspended;
+  if(a==='role')demo.users.find(u=>u.id===body.id).role=body.role;
+  if(a==='pond')demo.ponds.find(p=>p.name===body.name).closed=body.closed;
+  if(a==='resolve')drop('reports',body.id);
+  if(a==='complaints')drop('complaints',b);
+  if(a==='ads')b?drop('ads',b):demo.ads.push({id:String(Date.now()),...body});
+  if(a==='contests')demo.contests.push({id:String(Date.now()),...body});
+  demo.log.unshift({action:path,admin:'demo',at:new Date().toISOString()});return{ok:true}}
 async function api(path,body){
+  if(demo)return fake(path,body);
   const r=await fetch(store.url+'/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(store.token&&{Authorization:'Bearer '+store.token})},body:body&&JSON.stringify(body)});
   const d=await r.json().catch(()=>({}));
   if(r.status===401){delete store.token;login()}
   if(!r.ok)throw Error(d.message||r.status);
   return d}
-const run=f=>f().catch(e=>alert(e.message));
+const run=f=>f().catch(e=>say(e.message));
 function login(){
+  demo=null;document.body.className='';
   $('nav').replaceChildren(el('b','Glowpond Admin'));
   const url=input('رابط الخادم https://...','url',localStorage.url||''),mail=input('البريد','email'),pass=input('كلمة السر','password'),code=input('كود التحقق (لو مفعل)');
   const go=()=>run(async()=>{store.url=localStorage.url=url.value.replace(/\/+$/,'');delete store.token;
-    store.token=(await api('auth/login',{email:mail.value,password:pass.value,totp:code.value||undefined})).token;await api('admin/stats');start()});
-  const box=el('div',null,null,'card row');box.append(url,mail,pass,code,el('button','دخول',go));$('main').replaceChildren(box)}
+    store.token=(await api('auth/login',{email:mail.value,password:pass.value,totp:code.value||undefined})).token;await start()});
+  const box=el('div',null,null,'card row');pass.onkeydown=e=>{if(e.key==='Enter')go()};
+  box.append(url,mail,pass,code,el('button','دخول',go),el('button','تجربة ببيانات وهمية (بدون سيرفر)',()=>run(async()=>{demo=sample();await start()})));$('main').replaceChildren(box)}
 const tabs={stats:'الإحصائيات',reports:'البلاغات',users:'المستخدمين',ponds:'البرك',complaints:'الشكاوى',ads:'الإعلانات',contests:'المسابقات',errors:'الأخطاء',log:'السجل'};
-const act=(path,body,ask)=>()=>(!ask||confirm(ask))&&run(async()=>{await api(path,body);show(current)});
+const LABELS={users:'كل المستخدمين',newUsers:'جدد هذا الأسبوع',activeUsers:'نشطين هذا الأسبوع',posts:'المنشورات',comments:'التعليقات',ponds:'البرك',back7:'رجعوا بعد أسبوع %',back30:'رجعوا بعد شهر %'};
+const ROLE={'':'مستخدم',support:'دعم',moderator:'مشرف',admin:'أدمن',owner:'مالك'};
+function roleBox(u){const s=el('select');for(const k of ['','support','moderator','admin','owner'])s.append(new Option(ROLE[k],k));s.value=u.role||'';
+  s.onchange=()=>{if(confirm('تغيير صلاحية '+u.username+'؟'))act('admin/role',{id:u.id,role:s.value})();else s.value=u.role||''};return s}
+const act=(path,body,ask)=>()=>(!ask||confirm(ask))&&run(async()=>{await api(path,body);say('تم');await show(current)});
 let current='stats';
-function card(text,...buttons){const c=el('div',text,null,'card'),row=el('div',null,null,'row');row.append(...buttons.map(([t,f])=>el('button',t,f)));c.append(row);return c}
+function card(text,...buttons){const c=el('div',text,null,'card'),row=el('div',null,null,'row');row.append(...buttons.map(([t,f])=>el('button',t,f,/حذف|^إيقاف|إغلاق/.test(t)?'danger':null)));c.append(row);return c}
 const info=o=>Object.entries(o).filter(([k])=>!['id','password'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join('\n');
 function csv(rows){const keys=Object.keys(rows[0]||{});const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
   const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download=current+'.csv';a.click()}
@@ -33,26 +64,27 @@ async function show(tab,q=''){
   current=tab;[...$('nav').children].forEach(b=>b.className=b.dataset.tab===tab?'on':'');
   const data=await api(tab==='contests'?'contests':'admin/'+tab+(tab==='users'?'?q='+encodeURIComponent(q):''));
   if(current!==tab)return;
-  const out=[],list=Array.isArray(data)?data:data.contests||[];
-  if(tab==='stats'){const g=el('div',null,null,'grid');for(const[k,v]of Object.entries(data)){const c=el('div',k,null,'card');c.append(el('b',v));g.append(c)}return $('main').replaceChildren(g)}
+  const out=demo?[el('div','وضع تجريبي: البيانات وهمية ولا يتم حفظها',null,'demo')]:[],list=Array.isArray(data)?data:data.contests||[];
+  if(tab==='stats'){const g=el('div',null,null,'grid');for(const[k,v]of Object.entries(data)){const c=el('div',LABELS[k]||k,null,'card');c.append(el('b',v));g.append(c)}return $('main').replaceChildren(...out,g)}
   const bar=el('div',null,null,'row');out.push(bar);
   if(tab==='users'){const s=input('ابحث باسم المستخدم','search',q);s.onchange=()=>run(()=>show(tab,s.value));bar.append(s)}
   if(tab==='contests'){const t=input('عنوان المسابقة'),d=input('الأيام','number','7');bar.append(t,d,el('button','إنشاء',act('admin/contests',{get title(){return t.value},get days(){return +d.value}})))}
   if(tab==='ads'){const t=input('نص الإعلان'),u=input('https://','url'),d=input('مدة العرض بالأيام','number','7'),n=input('مرات الظهور (1-20)','number','3'),f=input('صورة','file'),where=el('select');f.accept='image/*';where.append(new Option('الرئيسية','feed'),new Option('داخل المنشور','post'));let image;
-    f.onchange=()=>run(async()=>{const form=new FormData();form.append('file',f.files[0]);const r=await fetch(store.url+'/media',{method:'POST',headers:{Authorization:'Bearer '+store.token},body:form});const j=await r.json();if(!r.ok)throw Error(j.message);image=j.name;alert('تم رفع الصورة')});
+    f.onchange=()=>run(async()=>{if(demo)return say('رفع الصور يحتاج سيرفر');const form=new FormData();form.append('file',f.files[0]);const r=await fetch(store.url+'/media',{method:'POST',headers:{Authorization:'Bearer '+store.token},body:form});const j=await r.json();if(!r.ok)throw Error(j.message);image=j.name;say('تم رفع الصورة')});
     bar.append(t,u,d,n,where,f,el('button','إنشاء',act('admin/ads',{get text(){return t.value},get url(){return u.value},get days(){return +d.value},get perRun(){return +n.value},get placement(){return where.value},get image(){return image}})))}
   if(list.length)bar.append(el('button','تصدير CSV',()=>csv(list)));
   else out.push(el('div','لا يوجد شيء',null,'card'));
   for(const i of list){
-    const b=tab==='users'?[[i.suspended?'فك الإيقاف':'إيقاف',act('admin/suspend',{id:i.id,suspended:!i.suspended},'تأكيد: '+i.username+'؟')]]
-      :tab==='ponds'?[[i.closed?'فتح':'إغلاق',act('admin/pond',{name:i.name,closed:!i.closed},'تأكيد: '+i.name+'؟')]]
+    const b=tab==='users'?!me.can.includes('suspend')?[]:[[i.suspended?'فك الإيقاف':'إيقاف',act('admin/suspend',{id:i.id,suspended:!i.suspended},'تأكيد: '+i.username+'؟')]]
+      :tab==='ponds'&&me.can.includes('pond')?[[i.closed?'فتح':'إغلاق',act('admin/pond',{name:i.name,closed:!i.closed},'تأكيد: '+i.name+'؟')]]
       :tab==='reports'?[['حذف المحتوى',act('admin/resolve',{type:i.type,id:i.id,remove:true},'تحذف المحتوى؟')],['تجاهل',act('admin/resolve',{type:i.type,id:i.id,remove:false})]]
       :tab==='complaints'?[['تمت',act('admin/complaints/'+i.id+'/done',{})]]
       :tab==='ads'?[['حذف',act('admin/ads/'+i.id+'/delete',{},'تحذف الإعلان؟')]]:[];
-    out.push(card(info(i),...b))}
+    const c=card(info(i),...b);if(tab==='users'&&me.can.includes('role'))c.lastChild.append(roleBox(i));out.push(c)}
   const filter=input('فلترة النتائج','search');filter.oninput=()=>document.querySelectorAll('main > .card').forEach(c=>c.hidden=!c.textContent.toLowerCase().includes(filter.value.toLowerCase()));
   bar.append(filter,el('button','تحديث',()=>run(()=>show(tab,q))));
   $('main').replaceChildren(...out)}
-function start(){$('nav').replaceChildren(...Object.entries(tabs).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));run(()=>show('stats'))}
-store.token?start():login();
+async function start(){me=await api('admin/me');document.body.className='in';
+  $('nav').replaceChildren(el('b','Glowpond · '+ROLE[me.role]),...Object.entries(tabs).filter(([k])=>me.can.includes(k)).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));await show('stats')}
+store.token?run(start).then(()=>{if(!me.role)login()}):login();
 </script></body></html>
