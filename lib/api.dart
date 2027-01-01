@@ -293,6 +293,7 @@ Future<void> loadComments(Store s, Post post) async {
   };
   s.change(() {
     post.comments.clear();
+    post.commentCount = rows.where((r) => r['deleted'] != true).length;
     for (final r in rows) {
       (byId[r['parentId']]?.replies ?? post.comments).add(byId[r['id']]!);
     }
@@ -427,6 +428,7 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
               score: p['score'] - (mine[p['id']] ?? 0),
               age: DateTime.now().difference(DateTime.parse(p['createdAt'])).inHours)
             ..id = p['id']
+            ..commentCount = p['commentCount'] ?? 0
             ..shared = p['repostOf'] != null
             ..original = p['original']
             ..userFlair = p['userFlair']

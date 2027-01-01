@@ -84,6 +84,7 @@ class Post {
   String? removed;
   String? sticker, id;
   final comments = <Comment>[];
+  int commentCount = 0;
   DateTime? at, pollEndsAt;
   bool pollSealed = false; // results are withheld until the poll closes
   bool scoreHidden = false, flagged = false, pollMulti = false;

@@ -181,7 +181,7 @@ class PostCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(storeProvider);
     Widget button(IconData i, String label, VoidCallback f, [Color? color]) => CupertinoButton(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 5),
         onPressed: () {
           Haptics.selectionClick();
           play(ref, label == 'Free award' ? 'award' : s.tapSound);
@@ -284,6 +284,17 @@ class PostCard extends ConsumerWidget {
               s.change(() => post.vote = post.vote == -1 ? 0 : -1);
               sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
             }, post.vote == -1 ? violet : null),
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              onPressed: full ? null : () => _open(context, PostPage(post)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(CupertinoIcons.chat_bubble, semanticLabel: t(context, 'Comments', 'التعليقات'), color: CupertinoTheme.of(context).primaryColor),
+                const SizedBox(width: 4),
+                // Offline posts have no server count, so use what is loaded.
+                Text('${post.commentCount > post.comments.length ? post.commentCount : post.comments.length}',
+                    style: TextStyle(color: CupertinoTheme.of(context).textTheme.textStyle.color)),
+              ]),
+            ),
             button(CupertinoIcons.gift, 'Free award', () {
               if (post.awarded || s.user == post.author) return;
               if (online && s.user == null) {

@@ -261,6 +261,8 @@ export class ContentApi {
       where: { id: { in: posts.flatMap((p) => p.coauthorId ? [p.coauthorId] : []) }, deleteAt: null, pausedAt: null },
       select: { id: true, username: true },
     })).map((u) => [u.id, u.username]));
+    const replies = new Map((await this.db.comment.groupBy({ by: ['postId'], where: { postId: { in: posts.map((p) => p.id) }, deleted: false }, _count: { _all: true } }))
+      .map((c) => [c.postId, c._count._all]));
     // Pending invites are private, so inviteId never leaves the server.
     return posts.map(({ votes, pollVotes, pond: home, author: { memberships, ...author }, inviteId, coauthorId, ...p }) => ({ ...p, author, coauthor: partners.get(coauthorId ?? '') ?? null, userFlair: memberships.find((m) => m.pondId === p.pondId)?.flair ?? null, original: p.repostOf ? sources.get(p.repostOf) ?? null : null, // Sealed results never leave the server before the poll closes.
       pollSealed: p.pollHidden && !!p.pollEndsAt && p.pollEndsAt > new Date(),
@@ -269,6 +271,7 @@ export class ContentApi {
       flagged: p._count.reports >= 3,
       scoreHidden: scoreHidden(p.createdAt, home.hideScoreHours),
       score: scoreHidden(p.createdAt, home.hideScoreHours) ? 0 : votes.reduce((s, v) => s + v.value, 0),
+      commentCount: replies.get(p.id) ?? 0,
       _count: { awards: p._count.awards } }));
   }
 
