@@ -17,7 +17,7 @@ export class PondApi {
     if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: them.username }, { blockerId: them.id, blocked: me.username }] } }))
       throw new ForbiddenException('You cannot invite this person');
     await this.db.pondInvite.upsert({ where: key, create: { userId, pondId }, update: {} });
-    await notify(this.db, userId, r.userId, 'mention');
+    await notify(this.db, userId, r.userId, 'invite');
     return { ok: true };
   }
 

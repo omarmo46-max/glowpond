@@ -107,7 +107,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift' | 'invite') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),

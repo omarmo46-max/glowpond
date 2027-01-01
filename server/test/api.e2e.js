@@ -136,6 +136,7 @@ test('a private pond is readable by its members only', async () => {
   }
   assert.equal((await call(`ponds/${name}/join`, { token: b, body: {} })).status, 403);
   await call(`ponds/${name}/invite`, { token: a, body: { username: `quin_${run}` } });
+  assert.ok((await call('me/notices', { token: b })).data.items.some((n) => n.kind === 'invite'));
   await call(`me/pond-invites/${name}`, { token: b, body: { accept: true } });
   assert.equal((await call(`posts/${post.id}`, { token: b })).status, 200);
 });

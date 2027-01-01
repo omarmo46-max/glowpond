@@ -30,7 +30,7 @@ export class CoauthorApi {
     if (m?.banned) throw new ForbiddenException('They are banned from this pond');
     if (!m && (await this.db.pond.findUnique({ where: { name: p.pondId } }))?.private) throw new ForbiddenException('Only members of this private pond can co-author');
     await this.db.post.update({ where: { id }, data: { inviteId: u.id, coauthorId: null } });
-    await notify(this.db, u.id, r.userId, 'mention');
+    await notify(this.db, u.id, r.userId, 'invite');
     return { ok: true };
   }
 
