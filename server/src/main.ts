@@ -40,6 +40,8 @@ class App {}
 async function start() {
   secret();
   const app = await NestFactory.create(App);
+  // Only the web admin page needs cross-origin access; the mobile app does not.
+  if (process.env.CORS_ORIGIN) app.enableCors({ origin: process.env.CORS_ORIGIN.split(',') });
   const db = app.get(Db);
   for (const name of ['gaming', 'food', 'cats', 'anime', 'music', 'tech'])
     await db.pond.upsert({ where: { name }, create: { name }, update: {} });
@@ -50,6 +52,6 @@ async function start() {
   setInterval(() => purgeMessages(db).catch(console.error), 10 * 60 * 1000);
   setInterval(() => purge(db).catch(console.error), 60 * 60 * 1000);
   app.get(Live).attach(app.getHttpServer());
-  await app.listen(3000);
+  await app.listen(process.env.PORT || 3000);
 }
 start();

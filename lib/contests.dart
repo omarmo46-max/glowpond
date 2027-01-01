@@ -29,28 +29,6 @@ class _ContestsState extends ConsumerState<Contests> {
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
-  Future<void> create() async {
-    var title = '', days = '7';
-    final ok = await showCupertinoDialog<bool>(
-        context: context,
-        builder: (d) => CupertinoAlertDialog(
-              title: Text(t(d, 'New contest', 'مسابقة جديدة')),
-              content: Column(children: [
-                CupertinoTextField(placeholder: t(d, 'Title', 'العنوان'), onChanged: (v) => title = v),
-                const SizedBox(height: 8),
-                CupertinoTextField(placeholder: t(d, 'Days (1 to 60)', 'عدد الأيام (1 إلى 60)'), keyboardType: TextInputType.number, onChanged: (v) => days = v),
-              ]),
-              actions: [
-                CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
-                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(d, true), child: const Text('OK')),
-              ],
-            ));
-    if (ok != true || !mounted) return;
-    await sync(context, () async {
-      await api('admin/contests', {'title': title, 'days': int.tryParse(days) ?? 7});
-      await load();
-    });
-  }
 
   Future<void> enter(Map c) async {
     final s = ref.read(storeProvider);
@@ -83,8 +61,6 @@ class _ContestsState extends ConsumerState<Contests> {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Contests', 'المسابقات'))),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(12), children: [
-        if (ref.watch(storeProvider).admin)
-          CupertinoButton(onPressed: create, child: Text(t(context, 'New contest', 'مسابقة جديدة'))),
         if (failed)
           CupertinoButton(onPressed: load, child: Text(t(context, 'Try again', 'حاول مرة أخرى')))
         else if (list == null)

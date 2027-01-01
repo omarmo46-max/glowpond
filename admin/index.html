@@ -1,0 +1,54 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Glowpond Admin</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src https: http://localhost:3000">
+<style>
+body{margin:0;background:#0f1115;color:#eee;font:14px system-ui}nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#181b21;position:sticky;top:0}
+main{max-width:900px;margin:auto;padding:12px}button,input,select{font:inherit;color:inherit;background:#242933;border:1px solid #333a47;border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button.on{background:#3b82f6}.card{background:#181b21;border-radius:14px;padding:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.grid b{display:block;font-size:24px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+</style></head><body><nav id="nav"></nav><main id="main"></main><script>
+const $=id=>document.getElementById(id), store=sessionStorage;
+const el=(tag,text,on,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(on)e.onclick=on;if(cls)e.className=cls;return e};
+const input=(ph,type='text',value='')=>Object.assign(el('input'),{placeholder:ph,type,value});
+async function api(path,body){
+  const r=await fetch(store.url+'/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(store.token&&{Authorization:'Bearer '+store.token})},body:body&&JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401){delete store.token;login()}
+  if(!r.ok)throw Error(d.message||r.status);
+  return d}
+const run=f=>f().catch(e=>alert(e.message));
+function login(){
+  $('nav').replaceChildren(el('b','Glowpond Admin'));
+  const url=input('رابط الخادم https://...','url',localStorage.url||''),mail=input('البريد','email'),pass=input('كلمة السر','password'),code=input('كود التحقق (لو مفعل)');
+  const go=()=>run(async()=>{store.url=localStorage.url=url.value.replace(/\/+$/,'');delete store.token;
+    store.token=(await api('auth/login',{email:mail.value,password:pass.value,totp:code.value||undefined})).token;await api('admin/stats');start()});
+  const box=el('div',null,null,'card row');box.append(url,mail,pass,code,el('button','دخول',go));$('main').replaceChildren(box)}
+const tabs={stats:'الإحصائيات',reports:'البلاغات',users:'المستخدمين',ponds:'البرك',complaints:'الشكاوى',ads:'الإعلانات',contests:'المسابقات',errors:'الأخطاء',log:'السجل'};
+const act=(path,body,ask)=>()=>(!ask||confirm(ask))&&run(async()=>{await api(path,body);show(current)});
+let current='stats';
+function card(text,...buttons){const c=el('div',text,null,'card'),row=el('div',null,null,'row');row.append(...buttons.map(([t,f])=>el('button',t,f)));c.append(row);return c}
+const info=o=>Object.entries(o).filter(([k])=>!['id','password'].includes(k)).map(([k,v])=>k+': '+(typeof v==='object'?JSON.stringify(v):v)).join('\n');
+function csv(rows){const keys=Object.keys(rows[0]||{});const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[keys,...rows.map(r=>keys.map(k=>r[k]))].map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download=current+'.csv';a.click()}
+async function show(tab,q=''){
+  current=tab;[...$('nav').children].forEach(b=>b.className=b.dataset.tab===tab?'on':'');
+  const data=await api(tab==='contests'?'contests':'admin/'+tab+(tab==='users'?'?q='+encodeURIComponent(q):''));
+  if(current!==tab)return;
+  const out=[],list=Array.isArray(data)?data:data.contests||[];
+  if(tab==='stats'){const g=el('div',null,null,'grid');for(const[k,v]of Object.entries(data)){const c=el('div',k,null,'card');c.append(el('b',v));g.append(c)}return $('main').replaceChildren(g)}
+  const bar=el('div',null,null,'row');out.push(bar);
+  if(tab==='users'){const s=input('ابحث باسم المستخدم','search',q);s.onchange=()=>run(()=>show(tab,s.value));bar.append(s)}
+  if(tab==='contests'){const t=input('عنوان المسابقة'),d=input('الأيام','number','7');bar.append(t,d,el('button','إنشاء',act('admin/contests',{get title(){return t.value},get days(){return +d.value}})))}
+  if(tab==='ads'){const t=input('نص الإعلان'),u=input('https://','url'),d=input('الأيام','number','7');bar.append(t,u,d,el('button','إنشاء',act('admin/ads',{get text(){return t.value},get url(){return u.value},get days(){return +d.value},perRun:3,placement:'feed'})))}
+  if(list.length)bar.append(el('button','تصدير CSV',()=>csv(list)));
+  else out.push(el('div','لا يوجد شيء',null,'card'));
+  for(const i of list){
+    const b=tab==='users'?[[i.suspended?'فك الإيقاف':'إيقاف',act('admin/suspend',{id:i.id,suspended:!i.suspended},'تأكيد: '+i.username+'؟')]]
+      :tab==='ponds'?[[i.closed?'فتح':'إغلاق',act('admin/pond',{name:i.name,closed:!i.closed},'تأكيد: '+i.name+'؟')]]
+      :tab==='reports'?[['حذف المحتوى',act('admin/resolve',{type:i.type,id:i.id,remove:true},'تحذف المحتوى؟')],['تجاهل',act('admin/resolve',{type:i.type,id:i.id,remove:false})]]
+      :tab==='complaints'?[['تمت',act('admin/complaints/'+i.id+'/done',{})]]
+      :tab==='ads'?[['حذف',act('admin/ads/'+i.id+'/delete',{},'تحذف الإعلان؟')]]:[];
+    out.push(card(info(i),...b))}
+  $('main').replaceChildren(...out)}
+function start(){$('nav').replaceChildren(...Object.entries(tabs).map(([k,v])=>{const b=el('button',v,()=>run(()=>show(k)));b.dataset.tab=k;return b}),el('button','خروج',()=>{delete store.token;login()}));run(()=>show('stats'))}
+store.token?start():login();
+</script></body></html>

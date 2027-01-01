@@ -1,0 +1,15 @@
+# Free trial server. DATABASE_URL comes from a free Neon Postgres database.
+services:
+  - type: web
+    name: glowpond-api
+    runtime: docker
+    plan: free
+    dockerfilePath: server/Dockerfile
+    dockerContext: server
+    envVars:
+      - {key: DATABASE_URL, sync: false}
+      - {key: JWT_SECRET, generateValue: true}
+      - {key: TOTP_KEY, generateValue: true}
+      - {key: ADMIN_IDS, sync: false}
+      - {key: CORS_ORIGIN, value: 'https://omarmo46-max.github.io'}
+      - {key: PORT, value: '3000'}

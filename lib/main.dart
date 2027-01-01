@@ -24,8 +24,6 @@ import 'account.dart';
 import 'app_icon.dart';
 import 'accounts.dart';
 import 'gifts.dart';
-import 'admin.dart';
-import 'admin_ads.dart';
 import 'api.dart';
 import 'blocked.dart';
 import 'info.dart';
@@ -423,11 +421,6 @@ class Settings extends ConsumerWidget {
                 title: Text(t(context, 'Delete account', 'حذف الحساب'), style: const TextStyle(color: CupertinoColors.systemRed)),
                 onTap: () => deleteAccount(context, ref.read(storeProvider))),
           ],
-          if (ref.watch(storeProvider).admin) CupertinoListTile(
-              title: const Text('Admin'),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute(builder: (_) => const AdminPage()))),
           CupertinoListTile(
               title: const Text('Bloop'),
               trailing: const CupertinoListTileChevron(),
