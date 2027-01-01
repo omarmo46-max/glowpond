@@ -67,6 +67,10 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     await fonts();
+    // Ask for the theme fonts here, outside the fake clock of the tests.
+    glowTheme(true, true);
+    glowTheme(true, false);
+    await GoogleFonts.pendingFonts();
   });
   for (final ar in [true, false]) {
     for (final entry in pages.entries) {
