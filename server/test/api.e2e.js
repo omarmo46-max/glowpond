@@ -122,3 +122,30 @@ test('hidden posts are remembered per person and can be shown again', async () =
   assert.deepEqual((await call('me/hidden', { token: b })).data, []);
   assert.equal((await call('posts/nope/hide', { token: b, body: { hidden: true } })).status, 404);
 });
+
+test('a private pond is readable by its members only', async () => {
+  const a = await register('pia'), b = await register('quin');
+  const name = `den_${run}`;
+  assert.equal((await call('ponds', { token: a, body: { name } })).status, 201);
+  assert.equal((await call(`ponds/${name}/settings`, { token: a, body: { private: true } })).status, 201);
+  const post = (await call(`ponds/${name}/posts`, { token: a, body: { text: `secret_${run}` } })).data;
+  for (const token of [undefined, b]) {
+    assert.equal((await call(`posts/${post.id}`, { token })).status, 404);
+    assert.equal((await call(`posts/${post.id}/comments`, { token })).status, 404);
+    assert.equal((await call(`search?q=secret_${run}`, { token })).data.posts.length, 0);
+  }
+  assert.equal((await call(`ponds/${name}/join`, { token: b, body: {} })).status, 403);
+  await call(`ponds/${name}/invite`, { token: a, body: { username: `quin_${run}` } });
+  await call(`me/pond-invites/${name}`, { token: b, body: { accept: true } });
+  assert.equal((await call(`posts/${post.id}`, { token: b })).status, 200);
+});
+
+test('group chats are for adults, and gift senders are private', async () => {
+  const a = await register('rex'), b = await register('sam');
+  const young = (await call('auth/register', { body: { username: `kid_${run}`, email: `kid_${run}@test.dev`, password: 'password-1', birthDate: `${new Date().getFullYear() - 15}-01-01` } })).data.token;
+  assert.equal((await call('groups', { token: a, body: { name: 'g', members: [`kid_${run}`] } })).status, 403);
+  assert.equal((await call('groups', { token: young, body: { name: 'g', members: [`rex_${run}`] } })).status, 403);
+  assert.equal((await call(`gifts/sam_${run}`, { token: a, body: { gift: 'rose' } })).status, 201);
+  assert.equal((await call(`gifts/sam_${run}`, { token: a })).data.recent.length, 0);
+  assert.equal((await call(`gifts/sam_${run}`, { token: b })).data.recent.length, 1);
+});

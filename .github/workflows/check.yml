@@ -26,3 +26,29 @@ jobs:
         with: {node-version: 22}
       - run: npm ci
       - run: npm test
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env: {POSTGRES_PASSWORD: localdev, POSTGRES_DB: glowpond}
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    defaults: {run: {working-directory: server}}
+    env:
+      DATABASE_URL: postgresql://postgres:localdev@localhost:5432/glowpond
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
+      NODE_ENV: test
+      CODE_LOG: /tmp/server.log
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci
+      - run: npm run build
+      - run: npx prisma db push --skip-generate
+      - name: end to end
+        run: |
+          node dist/main.js > /tmp/server.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://localhost:3000/search?q=up >/dev/null && break; sleep 1; done
+          node --test test/api.e2e.js 2>&1 | tee out.txt || { echo "::error::$(grep -E '^not ok|not ok |error|expected|actual|Error' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; tail -40 /tmp/server.log; exit 1; }

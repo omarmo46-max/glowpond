@@ -27,6 +27,8 @@ import { ContestApi } from './contests';
 @Module({
   imports: [ThrottlerModule.forRoot({
     throttlers: [{ ttl: 60000, limit: 120 }],
+    // The end-to-end tests make hundreds of calls from one address.
+    skipIf: () => process.env.NODE_ENV === 'test',
     // With REDIS_URL the rate limits are shared between servers and survive restarts.
     storage: process.env.REDIS_URL ? new ThrottlerStorageRedisService(process.env.REDIS_URL) : undefined,
   })],
