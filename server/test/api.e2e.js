@@ -127,7 +127,7 @@ test('a private pond is readable by its members only', async () => {
   const a = await register('pia'), b = await register('quin');
   const name = `den_${run}`;
   assert.equal((await call('ponds', { token: a, body: { name } })).status, 201);
-  assert.equal((await call(`ponds/${name}/settings`, { token: a, body: { private: true } })).status, 201);
+  assert.equal((await call(`ponds/${name}/hub`, { token: a, body: { private: true } })).status, 201);
   const post = (await call(`ponds/${name}/posts`, { token: a, body: { text: `secret_${run}` } })).data;
   for (const token of [undefined, b]) {
     assert.equal((await call(`posts/${post.id}`, { token })).status, 404);
