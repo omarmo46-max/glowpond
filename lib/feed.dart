@@ -181,7 +181,8 @@ class PostCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(storeProvider);
     Widget button(IconData i, String label, VoidCallback f, [Color? color]) => CupertinoButton(
-        padding: const EdgeInsets.symmetric(horizontal: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(36, 36),
         onPressed: () {
           Haptics.selectionClick();
           play(ref, label == 'Free award' ? 'award' : s.tapSound);
@@ -192,22 +193,32 @@ class PostCard extends ConsumerWidget {
             scale: color == null ? 1 : 1.22,
             duration: Duration(milliseconds: still(context) ? 0 : 450),
             curve: Curves.elasticOut,
-            child: Icon(i, semanticLabel: label, color: color)));
+            child: Icon(i, size: 20, semanticLabel: label, color: color ?? CupertinoTheme.of(context).textTheme.textStyle.color)));
+    // Outlined capsule around a group of actions.
+    final line = CupertinoColors.systemGrey.withOpacity(.3);
+    Widget pill(List<Widget> items) => Container(
+        margin: const EdgeInsetsDirectional.only(end: 8),
+        constraints: const BoxConstraints(minWidth: 38),
+        decoration: BoxDecoration(border: Border.all(color: line), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: items));
     return Padding(
-      padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 4 : 12),
+      padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 2 : 6),
       child: GestureDetector(
         onTap: full ? null : () => _open(context, PostPage(post)),
         onLongPress: () {
           Haptics.mediumImpact();
           postMenu(context, s, post, full: full);
         },
-        child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           postBadge(post),
           Row(children: [
             Framed(post.author == s.user ? s.frame : post.frame,
                 child: Avatar(post.author == s.user ? s.avatar : post.avatar,
-                    size: 40, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
-            const SizedBox(width: 10),
+                    size: 30, photo: post.author == s.user ? s.photo : post.photo, name: post.author)),
+            const SizedBox(width: 8),
             Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -221,10 +232,10 @@ class PostCard extends ConsumerWidget {
                           onTap: () => _open(context, UserPage(post.coauthor!)),
                           child: Text(' + ${post.coauthor}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)))),
               ]),
-              Text([pondLabel(context, post.pond), if (post.userFlair != null) post.userFlair!].join(' · '),
+              Text([pondLabel(context, post.pond), post.age < 24 ? t(context, '${post.age}h', '${post.age}س') : t(context, '${post.age ~/ 24}d', '${post.age ~/ 24}ي'), if (post.userFlair != null) post.userFlair!].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, color: CupertinoColors.systemGrey)),
+                  style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
             ])),
             if (s.user != null && s.user != post.author && !s.following.contains(post.author))
               CupertinoButton(
@@ -250,20 +261,22 @@ class PostCard extends ConsumerWidget {
                 onPressed: () => _open(context, SeriesPage(post.author, post.series)),
                 child: Text('📚 ${post.series}')),
           DefaultTextStyle.merge(
-              style: TextStyle(height: s.flags.contains('reading') ? 1.8 : null),
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, height: s.flags.contains('reading') ? 1.8 : 1.4),
               child: FxText(post.text, post.fx)),
           if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
             Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
-          if (post.image != null) PostImage(post.image!, alt: post.altAt(0)),
+          if (post.image != null) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(18), child: PostImage(post.image!, alt: post.altAt(0)))),
           if (post.video != null) PostVideo(post.video!, key: ValueKey(post.video)),
           if (post.sticker != null) Sticker(post.sticker!),
           if (post.shared) SharedPost(post.original),
           Extras(post, s),
+          const SizedBox(height: 8),
           // The actions shrink together when counts or extra buttons do not fit.
           Row(children: [
             Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Row(mainAxisSize: MainAxisSize.min, children: [
-            button(CupertinoIcons.arrow_up_circle, 'Ripple Up',
+            pill([
+            button(CupertinoIcons.arrow_up, 'Ripple Up',
                 () {
               if (online && s.user == null) {
                 _open(context, const SignUp());
@@ -276,8 +289,9 @@ class PostCard extends ConsumerWidget {
                 duration: Duration(milliseconds: still(context) ? 0 : 250),
                 transitionBuilder: (child, a) => FadeTransition(opacity: a, child: SlideTransition(
                     position: Tween(begin: const Offset(0, .6), end: Offset.zero).animate(a), child: child)),
-                child: Text(post.scoreHidden ? '•' : '${post.total}', key: ValueKey(post.total)))),
-            button(CupertinoIcons.arrow_down_circle, 'Ripple Down',
+                child: Text(post.scoreHidden ? '•' : '${post.total}', key: ValueKey(post.total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)))),
+            Container(width: 1, height: 18, margin: const EdgeInsetsDirectional.only(start: 8), color: line),
+            button(CupertinoIcons.arrow_down, 'Ripple Down',
                 () {
               if (online && s.user == null) {
                 _open(context, const SignUp());
@@ -286,17 +300,20 @@ class PostCard extends ConsumerWidget {
               s.change(() => post.vote = post.vote == -1 ? 0 : -1);
               sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
             }, post.vote == -1 ? violet : null),
-            CupertinoButton(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
+            ]),
+            pill([CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(36, 36),
               onPressed: full ? null : () => _open(context, PostPage(post)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(CupertinoIcons.chat_bubble, semanticLabel: t(context, 'Comments', 'التعليقات'), color: CupertinoTheme.of(context).primaryColor),
-                const SizedBox(width: 4),
+                Icon(CupertinoIcons.chat_bubble, size: 20, semanticLabel: t(context, 'Comments', 'التعليقات'), color: CupertinoTheme.of(context).textTheme.textStyle.color),
+                const SizedBox(width: 6),
                 // Offline posts have no server count, so use what is loaded.
                 Text('${post.commentCount > post.comments.length ? post.commentCount : post.comments.length}',
-                    style: TextStyle(color: CupertinoTheme.of(context).textTheme.textStyle.color)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: CupertinoTheme.of(context).textTheme.textStyle.color)),
               ]),
-            ),
+            )]),
+            pill([
             button(CupertinoIcons.gift, 'Free award', () {
               if (post.awarded || s.user == post.author) return;
               if (online && s.user == null) {
@@ -312,18 +329,19 @@ class PostCard extends ConsumerWidget {
                 s.notes.insert(0, 'Firefly award sent to ${post.author}');
               });
             }, post.awarded ? yellow : null),
-            if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 26, height: 26, semanticLabel: 'Awards'),
-            Text('${post.awards}'),
+            if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 22, height: 22, semanticLabel: 'Awards'),
+            if (post.awards > 0) Padding(padding: const EdgeInsetsDirectional.only(start: 4, end: 10), child: Text('${post.awards}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+            ]),
             if (online && post.id != null && post.removed == null && post.pond != profilePond)
-              button(CupertinoIcons.repeat, t(context, 'Repost', 'إعادة نشر'), () {
+              pill([button(CupertinoIcons.repeat, t(context, 'Repost', 'إعادة نشر'), () {
                 if (s.user == null) {
                   _open(context, const SignUp());
                   return;
                 }
                 repost(context, s, post);
-              }),
+              })]),
             ]))),
-            button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
+            pill([button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
                 () {
               if (online && s.user == null) {
                 _open(context, const SignUp());
@@ -332,7 +350,7 @@ class PostCard extends ConsumerWidget {
               s.change(() => post.saved = !post.saved);
               toast(context, post.saved ? t(context, 'Saved ✓', 'تم الحفظ ✓') : t(context, 'Removed from saved', 'أزيل من المحفوظات'));
               sync(context, () => api('posts/${post.id}/save', {'saved': post.saved}));
-            }),
+            })]),
           ]),
         ])),
       ),
