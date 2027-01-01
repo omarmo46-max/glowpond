@@ -3,6 +3,7 @@ import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'ads.dart';
+import 'ranking.dart';
 import 'me_hub.dart';
 import 'smart.dart';
 import 'more.dart';
@@ -76,20 +77,14 @@ class _FeedState extends ConsumerState<Feed> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
-    final sort = s.feedSort;
-    final posts = s.visible.where(s.showInFeed).where((p) => !following || s.joined.contains(p.pond) || s.following.contains(p.author)).toList()
-      ..sort((a, b) => switch (sort) {
-            0 => b.hot.compareTo(a.hot),
-            1 => a.age - b.age,
-            2 => b.total - a.total,
-            _ => b.rising.compareTo(a.rising),
-          });
-    if (sort == 0 && s.flags.contains('freshChance')) {
-      final mixed = giveNewAChance<Post>(posts, (p) => p.age < 6 && p.total <= 1);
-      posts
-        ..clear()
-        ..addAll(mixed);
-    }
+    // One mixed feed: recent and well liked first, with followed people and ponds lifted.
+    double score(Post p) => feedScore(
+        weight: p.weight, age: p.age, person: s.following.contains(p.author), pond: p.pond != profilePond && s.joined.contains(p.pond));
+    final posts = s.visible
+        .where(s.showInFeed)
+        .where((p) => !following || s.joined.contains(p.pond) || s.following.contains(p.author))
+        .toList()
+      ..sort((a, b) => score(b).compareTo(score(a)));
     if (s.flags.contains('mixTypes')) {
       final mixed = spreadTypes<Post>(posts, postType);
       posts
@@ -140,12 +135,6 @@ class _FeedState extends ConsumerState<Feed> {
               groupValue: following,
               onValueChanged: (v) => setState(() => following = v!),
               children: {false: Text(t(context, 'Discover', 'اكتشف')), true: Text(t(context, 'Following', 'المتابَعة'))},
-            ),
-            const SizedBox(height: 8),
-            CupertinoSlidingSegmentedControl<int>(
-              groupValue: sort,
-              onValueChanged: (v) => s.change(() => s.feedSort = v!),
-              children: {0: Text(t(context, 'Hot', 'رائج')), 1: Text(t(context, 'New', 'جديد')), 2: Text(t(context, 'Top', 'الأعلى')), 3: Text(t(context, 'Rising', 'صاعد'))},
             ),
             if (s.loading) const Padding(padding: EdgeInsets.all(24), child: SlowLoader()),
             if (!s.loading && (s.failed || posts.isEmpty))
@@ -210,6 +199,7 @@ class PostCard extends ConsumerWidget {
           postMenu(context, s, post, full: full);
         },
         child: Glass(blur: false, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          postBadge(post),
           Row(children: [
             Framed(post.author == s.user ? s.frame : post.frame,
                 child: Avatar(post.author == s.user ? s.avatar : post.avatar,
