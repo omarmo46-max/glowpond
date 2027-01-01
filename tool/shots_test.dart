@@ -32,14 +32,28 @@ Future<void> fonts() async {
   final arabic = Directory('/usr/share/fonts').listSync(recursive: true).map((f) => f.path)
       .where((p) => p.contains('NotoNaskhArabic') || p.contains('NotoSansArabic') || p.contains('DejaVuSans.ttf'))
       .toList();
+  final dejavu = arabic.where((p) => p.endsWith('DejaVuSans.ttf'));
   for (final family in ['Roboto', 'CupertinoSystemText', 'CupertinoSystemDisplay', '.SF Pro Text', '.SF Pro Display', 'Ahem', 'FlutterTest']) {
-    final loader = FontLoader(family)..addFont(read(latin));
-    if (arabic.isNotEmpty) loader.addFont(read(arabic.first));
+    final loader = FontLoader(family)..addFont(read(dejavu.isNotEmpty ? dejavu.first : latin));
     await loader.load();
   }
   final icons = FontLoader('packages/cupertino_icons/CupertinoIcons')
     ..addFont(rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'));
   await icons.load();
+}
+
+/// Sample feed for the home screenshot only; real users never see it.
+List<Post> homeDemo() {
+  Post p(String pond, String author, String text, int score, int age, int replies, int awards, [String? sticker]) =>
+      Post(pond, author, text, score: score, age: age)
+        ..commentCount = replies
+        ..awards = awards
+        ..sticker = sticker;
+  return [
+    p('cats', 'ليلى', 'قطتي قررت إن الكيبورد هو أحسن سرير في البيت 😹', 342, 2, 48, 7, 'love'),
+    p('gaming', 'أحمد', 'خلصت اللعبة أخيراً بعد ٤٠ ساعة! إيه اللعبة اللي بعدها؟', 215, 4, 93, 3),
+    p('food', 'سارة', 'كشري الساعة ٣ الفجر له طعم تاني خالص', 128, 6, 27, 2),
+  ];
 }
 
 void main() {
@@ -85,6 +99,7 @@ void main() {
         final before = FlutterError.onError;
         FlutterError.onError = (d) => problems.add(d.exceptionAsString().split('\n').first);
         final store = Store()..user = 'mossy';
+        if (entry.key == 'home') store.posts..clear()..addAll(homeDemo());
         await tester.pumpWidget(ProviderScope(
             overrides: [storeProvider.overrideWith((_) => store), arabicProvider.overrideWith((_) => ar)],
             child: CupertinoApp(
