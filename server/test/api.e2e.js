@@ -150,3 +150,35 @@ test('group chats are for adults, and gift senders are private', async () => {
   assert.equal((await call(`gifts/sam_${run}`, { token: a })).data.recent.length, 0);
   assert.equal((await call(`gifts/sam_${run}`, { token: b })).data.recent.length, 1);
 });
+
+test('a deleted owner hands the pond to the longest-serving moderator', async () => {
+  const { PrismaClient } = require('@prisma/client');
+  const { purge } = require('../dist/account');
+  const a = await register('own'), b = await register('mod'), c = await register('mem');
+  const name = `heir_${run}`;
+  assert.equal((await call('ponds', { token: a, body: { name } })).status, 201);
+  // The plain member joins first: a moderator still wins.
+  await call(`ponds/${name}/join`, { token: c, body: {} });
+  await call(`ponds/${name}/join`, { token: b, body: {} });
+  const act = (action) => call(`ponds/${name}/members`, { token: a, body: { username: `mod_${run}`, action } });
+  assert.equal((await act('mod')).status, 201);
+  assert.equal((await act('unmod')).status, 201);
+  assert.equal((await act('mod')).status, 201);
+  assert.equal((await call(`ponds/${name}/leave`, { token: a, body: {} })).status, 403);
+  assert.equal((await call(`users/own_${run}/follow`, { token: c, body: {} })).status, 201);
+
+  assert.equal((await call('account/delete', { token: a, body: { password: 'wrong-pass' } })).status, 401);
+  assert.equal((await call('account/delete', { token: a, body: { provider: 'google', idToken: 'x'.repeat(30) } })).status, 401);
+  assert.equal((await call('account/delete', { token: a, body: { password: 'password-1' } })).status, 201);
+  const db = new PrismaClient();
+  try {
+    await db.user.update({ where: { username: `own_${run}` }, data: { deleteAt: new Date(Date.now() - 1000) } });
+    await purge(db);
+    assert.equal(await db.user.count({ where: { username: `own_${run}` } }), 0);
+    assert.equal(await db.follow.count({ where: { followed: `own_${run}` } }), 0);
+  } finally {
+    await db.$disconnect();
+  }
+  const members = (await call(`ponds/${name}/members`, { token: b })).data.members;
+  assert.deepEqual(members.map((m) => [m.username, m.role]), [[`mod_${run}`, 'OWNER'], [`mem_${run}`, 'MEMBER']]);
+});

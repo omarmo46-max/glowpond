@@ -66,7 +66,7 @@ export class PondApi {
     if (pondId === PROFILE) throw new ForbiddenException('Not a community');
     const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId } } });
     if (!me || me.banned) throw new ForbiddenException('Join the pond first');
-    const rows = await this.db.membership.findMany({ where: { pondId, banned: false }, include: { user: { select: { username: true } } }, orderBy: { role: 'desc' }, take: 200 });
+    const rows = await this.db.membership.findMany({ where: { pondId, banned: false }, include: { user: { select: { username: true } } }, orderBy: [{ role: 'asc' }, { joinedAt: 'asc' }], take: 200 });
     const pond = await this.db.pond.findUniqueOrThrow({ where: { name: pondId } });
     return { closed: pond.closed, members: rows.map((m) => ({ username: m.user.username, role: m.role })) };
   }
@@ -77,10 +77,11 @@ export class PondApi {
     const userId = await this.user(b.username);
     const key = { userId_pondId: { userId, pondId } };
     const target = await this.db.membership.findUnique({ where: key });
-    if (userId === r.userId || !target || target.banned) throw new ForbiddenException('Pick another member');
+    const heir = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
+    if (userId === r.userId || !target || target.banned || heir.deleteAt || heir.pausedAt || heir.suspendedAt) throw new ForbiddenException('Pick another member');
     await this.db.$transaction([
       this.db.membership.update({ where: key, data: { role: 'OWNER' } }),
-      this.db.membership.update({ where: { userId_pondId: { userId: r.userId, pondId } }, data: { role: 'MODERATOR' } }),
+      this.db.membership.update({ where: { userId_pondId: { userId: r.userId, pondId } }, data: { role: 'MODERATOR', modSince: new Date() } }),
     ]);
     return { ok: true };
   }
@@ -178,10 +179,11 @@ export class PondApi {
     if (target?.role === 'OWNER' || (target?.role === 'MODERATOR' && role !== 'OWNER')) throw new ForbiddenException();
     // Unban only lifts a real ban; it must not add someone to a pond without their invite.
     if (b.action === 'unban' && !target?.banned) throw new ForbiddenException('They are not banned');
-    let data: { banned?: boolean; approved?: boolean; role?: 'MODERATOR' | 'MEMBER' };
-    if (b.action === 'ban') data = { banned: true, approved: false, role: 'MEMBER' };
+    let data: { banned?: boolean; approved?: boolean; role?: 'MODERATOR' | 'MEMBER'; modSince?: Date | null };
+    if (b.action === 'ban') data = { banned: true, approved: false, role: 'MEMBER', modSince: null };
     else if (b.action === 'unban') data = { banned: false };
-    else if (b.action === 'mod' && role === 'OWNER' && target && !target.banned) data = { role: 'MODERATOR' };
+    else if (b.action === 'mod' && role === 'OWNER' && target && !target.banned) data = { role: 'MODERATOR', modSince: target.role === 'MODERATOR' ? undefined : new Date() };
+    else if (b.action === 'unmod' && role === 'OWNER' && target?.role === 'MODERATOR') data = { role: 'MEMBER', modSince: null };
     else throw new ForbiddenException();
     await this.db.membership.upsert({ where: key, create: { userId, pondId, ...data }, update: data });
     return { ok: true };

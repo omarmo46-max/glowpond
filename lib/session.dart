@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'api.dart';
+import 'confirm.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -12,25 +13,25 @@ Future<void> exportData(BuildContext context) => sync(context, () async {
     });
 
 Future<void> deleteAccount(BuildContext context, Store s) async {
-  var password = '';
-  final ok = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (c) => CupertinoAlertDialog(
-            title: Text(t(c, 'Delete account?', 'حذف الحساب؟')),
-            content: Column(children: [
-              Text(t(c, 'It is deleted after 14 days. Log in before then to keep it.',
-                  'يُحذف بعد 14 يوماً. سجّل الدخول قبلها للاحتفاظ به.')),
-              if (online) CupertinoTextField(obscureText: true, placeholder: 'Password', onChanged: (v) => password = v),
-            ]),
-            actions: [
+  final title = t(context, 'Delete account?', 'حذف الحساب؟');
+  final message = t(context, 'It is deleted after 14 days. Log in before then to keep it.',
+      'يُحذف بعد 14 يوماً. سجّل الدخول قبلها للاحتفاظ به.');
+  final action = t(context, 'Delete', 'حذف');
+  if (!online) {
+    final ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(title: Text(title), content: Text(message), actions: [
               CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Cancel', 'إلغاء'))),
-              CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Delete', 'حذف'))),
-            ],
-          ));
-  if (ok != true || !context.mounted) return;
-  var done = !online;
+              CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(c, true), child: Text(action)),
+            ]));
+    if (ok == true) await signOut(s);
+    return;
+  }
+  final proof = await askProof(context, title: title, message: message, action: action, destructive: true);
+  if (proof == null || !context.mounted) return;
+  var done = false;
   await sync(context, () async {
-    await api('account/delete', {'password': password});
+    await api('account/delete', proof);
     done = true;
   });
   if (done) await signOut(s);
@@ -144,29 +145,16 @@ class _VerifyEmailState extends State<VerifyEmail> {
       );
 }
 
-/// Asks for the password, pauses the account, then signs out.
+/// Confirms it is the owner, pauses the account, then signs out.
 Future<void> pauseAccount(BuildContext context, Store s) async {
-  final password = TextEditingController();
-  final yes = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (c) => CupertinoAlertDialog(
-            title: Text(t(context, 'Pause your account?', 'إيقاف حسابك مؤقتاً؟')),
-            content: Column(children: [
-              Text(t(context, 'Your profile and posts are hidden until you sign in again.',
-                  'تختفي صفحتك ومنشوراتك حتى تسجل الدخول مرة أخرى.')),
-              const SizedBox(height: 8),
-              CupertinoTextField(controller: password, obscureText: true,
-                  placeholder: t(context, 'Password', 'كلمة المرور')),
-            ]),
-            actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(context, 'Cancel', 'إلغاء'))),
-              CupertinoDialogAction(onPressed: () => Navigator.pop(c, true), child: Text(t(context, 'Pause', 'إيقاف'))),
-            ],
-          ));
-  if (yes == true && context.mounted) {
-    await sync(context, () async {
-      await api('account/pause', {'password': password.text});
-      await signOut(s);
-    });
-  }
+  final proof = await askProof(context,
+      title: t(context, 'Pause your account?', 'إيقاف حسابك مؤقتاً؟'),
+      message: t(context, 'Your profile and posts are hidden until you sign in again.',
+          'تختفي صفحتك ومنشوراتك حتى تسجل الدخول مرة أخرى.'),
+      action: t(context, 'Pause', 'إيقاف'));
+  if (proof == null || !context.mounted) return;
+  await sync(context, () async {
+    await api('account/pause', proof);
+    await signOut(s);
+  });
 }

@@ -99,6 +99,8 @@ model Membership {
   pondId String
   role   Role    @default(MEMBER)
   banned Boolean @default(false)
+  joinedAt DateTime  @default(now())
+  modSince DateTime?
   flair  String?
   approved Boolean @default(false) // may post in a restricted pond
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)

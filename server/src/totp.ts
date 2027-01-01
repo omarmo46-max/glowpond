@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Get, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import * as argon2 from 'argon2';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { Auth, Db, str } from './core';
+import { confirmOwner } from './confirm';
 
 const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const sha = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -60,9 +60,9 @@ export async function secondStep(db: Db, u: { id: string; totp: string | null; t
 export class TotpApi {
   constructor(private db: Db) {}
 
-  private async user(id: string, password?: unknown) {
+  private async user(id: string, proof?: unknown) {
     const u = await this.db.user.findUniqueOrThrow({ where: { id } });
-    if (password !== undefined && !(await argon2.verify(u.password, str(password, 128)))) throw new BadRequestException('Wrong password');
+    if (proof !== undefined) await confirmOwner(u, proof, new BadRequestException('Could not confirm it is you'));
     return u;
   }
 
@@ -74,7 +74,7 @@ export class TotpApi {
 
   @Post('setup') @Throttle({ default: { limit: 5, ttl: 60000 } })
   async setup(@Req() r: any, @Body() b: any) {
-    const u = await this.user(r.userId, b.password ?? '');
+    const u = await this.user(r.userId, b ?? {});
     if (u.totp) throw new BadRequestException('Already on');
     const secret = [...randomBytes(32)].map((x) => A[x & 31]).join('');
     await this.db.user.update({ where: { id: u.id }, data: { totpPending: seal(secret) } });
@@ -93,7 +93,7 @@ export class TotpApi {
 
   @Post('disable') @Throttle({ default: { limit: 5, ttl: 60000 } })
   async disable(@Req() r: any, @Body() b: any) {
-    const u = await this.user(r.userId, b.password ?? '');
+    const u = await this.user(r.userId, b ?? {});
     try { await secondStep(this.db, u, b.code); } catch (e: any) { throw new BadRequestException(e.message); }
     await this.db.user.update({ where: { id: u.id }, data: { totp: null, totpPending: null, recovery: [] } });
     return { ok: true };

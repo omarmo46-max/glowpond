@@ -141,7 +141,7 @@ class PondPage extends ConsumerWidget {
                     s.change(() => s.ponds[name] = text);
                   });
                 }),
-            for (final a in {'ban': t(context, 'Ban', 'حظر'), 'unban': t(context, 'Unban', 'فك الحظر'), 'mod': t(context, 'Make mod', 'تعيين مشرف')}.entries)
+            for (final a in {'ban': t(context, 'Ban', 'حظر'), 'unban': t(context, 'Unban', 'فك الحظر'), 'mod': t(context, 'Make mod', 'تعيين مشرف'), 'unmod': t(context, 'Remove mod', 'إلغاء الإشراف')}.entries)
               CupertinoButton(onPressed: () => member(context, a.key, a.value), child: Text(a.value)),
           ]),
         if (online && s.user != null && s.joined.contains(name))

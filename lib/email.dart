@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'confirm.dart';
 import 'motion.dart';
 import 'theme.dart';
 
@@ -11,14 +12,13 @@ class ChangeEmail extends StatefulWidget {
 }
 
 class _State extends State<ChangeEmail> {
-  final email = TextEditingController(), password = TextEditingController();
+  final email = TextEditingController();
   var busy = false;
   String? error;
 
   @override
   void dispose() {
     email.dispose();
-    password.dispose();
     super.dispose();
   }
 
@@ -27,9 +27,12 @@ class _State extends State<ChangeEmail> {
     final valid = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(next);
     setState(() => error = valid ? null : t(context, 'Enter a valid email.', 'أدخل بريداً إلكترونياً صحيحاً.'));
     if (!valid) return;
+    final proof = await askProof(context,
+        title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'), action: t(context, 'Save', 'حفظ'));
+    if (proof == null || !mounted) return;
     setState(() => busy = true);
     await sync(context, () async {
-      await api('account/email', {'email': next, 'password': password.text});
+      await api('account/email', {'email': next, ...proof});
       if (!mounted) return;
       toast(context, t(context, 'Email changed. Verify it from Settings.', 'تم تغيير البريد الإلكتروني. أكّده من الإعدادات.'));
       Navigator.pop(context);
@@ -45,8 +48,6 @@ class _State extends State<ChangeEmail> {
               controller: email,
               keyboardType: TextInputType.emailAddress,
               placeholder: t(context, 'New email', 'البريد الإلكتروني الجديد')),
-          const SizedBox(height: 12),
-          CupertinoTextField(controller: password, obscureText: true, placeholder: t(context, 'Password', 'كلمة المرور')),
           if (error != null)
             Padding(
                 padding: const EdgeInsets.only(top: 12),

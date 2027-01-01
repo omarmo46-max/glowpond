@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'confirm.dart';
 import 'theme.dart';
 
 class TwoFactorPage extends StatefulWidget {
@@ -11,7 +12,7 @@ class TwoFactorPage extends StatefulWidget {
 }
 
 class _TwoFactorState extends State<TwoFactorPage> {
-  final password = TextEditingController(), code = TextEditingController();
+  final code = TextEditingController();
   bool? on;
   String? secret, url;
   var codes = <String>[];
@@ -29,17 +30,22 @@ class _TwoFactorState extends State<TwoFactorPage> {
 
   @override
   void dispose() {
-    password.dispose();
     code.dispose();
     super.dispose();
   }
 
   Future<void> next() => sync(context, () async {
         if (on == true) {
-          await api('account/2fa/disable', {'password': password.text, 'code': code.text.trim()});
+          final proof = await askProof(context,
+              title: t(context, 'Turn off two-factor?', 'إيقاف التحقق بخطوتين؟'), action: t(context, 'Turn off', 'إيقاف'), destructive: true);
+          if (proof == null) return;
+          await api('account/2fa/disable', {...proof, 'code': code.text.trim()});
           on = false;
         } else if (secret == null) {
-          final r = await api('account/2fa/setup', {'password': password.text});
+          final proof = await askProof(context,
+              title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'), action: t(context, 'Continue', 'متابعة'));
+          if (proof == null) return;
+          final r = await api('account/2fa/setup', proof);
           secret = r['secret'];
           url = r['url'];
         } else {
@@ -48,17 +54,16 @@ class _TwoFactorState extends State<TwoFactorPage> {
           on = true;
           secret = null;
         }
-        password.clear();
         code.clear();
         if (mounted) setState(() {});
       });
 
   @override
   Widget build(BuildContext context) {
-    Widget field(TextEditingController c, String hint, {bool hidden = false}) => Padding(
+    Widget field(TextEditingController c, String hint) => Padding(
         padding: const EdgeInsets.only(top: 12),
-        child: CupertinoTextField(controller: c, obscureText: hidden, placeholder: hint));
-    final pass = t(context, 'Password', 'كلمة المرور'), otp = t(context, 'Code', 'الكود');
+        child: CupertinoTextField(controller: c, placeholder: hint));
+    final otp = t(context, 'Code', 'الكود');
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين'))),
       child: SafeArea(
@@ -75,8 +80,8 @@ class _TwoFactorState extends State<TwoFactorPage> {
                 child: Text(t(context, 'Copy codes', 'نسخ الأكواد'))),
           ] else ...[
             Text(on!
-                ? t(context, 'Two-factor sign-in is on. Enter your password and a code to turn it off.',
-                    'التحقق بخطوتين مفعّل. أدخل كلمة المرور وكوداً لإيقافه.')
+                ? t(context, 'Two-factor sign-in is on. Enter a code to turn it off.',
+                    'التحقق بخطوتين مفعّل. أدخل كوداً لإيقافه.')
                 : secret == null
                     ? t(context, 'Add a second step using an authenticator app.', 'أضف خطوة ثانية باستخدام تطبيق مصادقة.')
                     : t(context, 'Add this key to your authenticator app, then enter the 6-digit code.',
@@ -91,7 +96,6 @@ class _TwoFactorState extends State<TwoFactorPage> {
                   onPressed: () => sync(context, () async => launchUrl(Uri.parse(url!))),
                   child: Text(t(context, 'Open authenticator', 'فتح تطبيق المصادقة'))),
             ],
-            if (on! || secret == null) field(password, pass, hidden: true),
             if (on! || secret != null) field(code, otp),
             const SizedBox(height: 16),
             CupertinoButton.filled(

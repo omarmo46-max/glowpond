@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'api.dart';
+import 'confirm.dart';
 import 'motion.dart';
 import 'theme.dart';
 import 'welcome.dart';
@@ -33,39 +34,26 @@ class _LinkedState extends State<LinkedAccounts> {
     }
   }
 
-  Future<String?> askPassword() async {
-    var value = '';
-    final ok = await showCupertinoDialog<bool>(
-        context: context,
-        builder: (c) => CupertinoAlertDialog(
-              title: Text(t(c, 'Your password', 'كلمة المرور')),
-              content: CupertinoTextField(obscureText: true, autofocus: true, onChanged: (v) => value = v),
-              actions: [
-                CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Cancel', 'إلغاء'))),
-                CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(c, true), child: Text(t(c, 'Continue', 'متابعة'))),
-              ],
-            ));
-    return ok == true && value.isNotEmpty ? value : null;
-  }
-
   Future<void> change(String provider, bool linked) async {
-    final password = await askPassword();
-    if (password == null || !mounted) return;
+    final proof = await askProof(context,
+        title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'),
+        action: t(context, 'Continue', 'متابعة'));
+    if (proof == null || !mounted) return;
     setState(() => busy = true);
     try {
       Map r;
       if (linked) {
-        r = await api('links/$provider/unlink', {'password': password}) as Map;
+        r = await api('links/$provider/unlink', {'proof': proof}) as Map;
       } else {
         final token = await (provider == 'google' ? googleToken() : appleToken());
         if (token == null) return;
-        r = await api('links/$provider', {'password': password, 'idToken': token}) as Map;
+        r = await api('links/$provider', {'proof': proof, 'idToken': token}) as Map;
       }
       if (mounted) setState(() => links = r);
     } catch (e) {
       debugPrint('$e');
       if (mounted) {
-        toast(context, t(context, 'Not changed. Check your password.', 'لم يتغير. تأكد من كلمة المرور.'));
+        toast(context, t(context, 'Not changed. Could not confirm it is you.', 'لم يتغير. تعذر التأكد من هويتك.'));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -97,10 +85,6 @@ class _LinkedState extends State<LinkedAccounts> {
                 : ListView(children: [
                     row('google', 'Google'),
                     row('apple', 'Apple'),
-                    Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(t(context, 'Signed up with Google or Apple? Use "Forgot password" to get a password first.',
-                            'سجلت بجوجل أو Apple؟ استخدم "نسيت كلمة المرور" أولاً لتحصل على كلمة مرور.'))),
                   ])),
       );
 }

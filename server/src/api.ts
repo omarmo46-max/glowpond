@@ -226,7 +226,10 @@ export class ContentApi {
 
   @Post('ponds/:pond/leave') @UseGuards(Auth)
   async leave(@Req() r: any, @Param('pond') pondId: string) {
-    await this.db.membership.deleteMany({ where: { userId: r.userId, pondId, banned: false, role: 'MEMBER' } });
+    const m = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId } } });
+    if (m?.role === 'OWNER') throw new ForbiddenException('Transfer ownership before leaving');
+    // A ban row stays, so leaving never lifts a ban.
+    await this.db.membership.deleteMany({ where: { userId: r.userId, pondId, banned: false } });
     return { ok: true };
   }
 
