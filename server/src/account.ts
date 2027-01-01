@@ -35,7 +35,7 @@ export class AccountApi {
   export(@Req() r: any) {
     return this.db.user.findUniqueOrThrow({
       where: { id: r.userId },
-      select: { username: true, email: true, birthDate: true, memberships: true, posts: true, comments: true, votes: true, commentVotes: true, messages: true },
+      select: { username: true, email: true, birthDate: true, memberships: true, posts: true, comments: true, votes: true, commentVotes: true, messages: true, giftsSent: true, giftsGot: true, complaints: true, consents: true },
     });
   }
 

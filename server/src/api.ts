@@ -72,9 +72,8 @@ export class AuthApi {
     }
     if (u) {
       await secondStep(this.db, u, b.totp);
-    // Said only after the password was proven, so it reveals nothing to others.
-    if (u.suspendedAt) throw new ForbiddenException('This account is suspended');
       if (!linked && !u[key]) await this.db.user.update({ where: { id: u.id }, data: { [key]: sub } });
+      if (u.suspendedAt) throw new ForbiddenException('This account is suspended');
       if (u.deleteAt || u.pausedAt) await this.db.user.update({ where: { id: u.id }, data: { deleteAt: null, pausedAt: null } });
       return session(u.id, u.tokenVersion);
     }
@@ -100,6 +99,8 @@ export class AuthApi {
     const u = await this.db.user.findUnique({ where: { email: str(b.email, 200).toLowerCase() } });
     if (!u || !(await argon2.verify(u.password, str(b.password, 128)))) throw new UnauthorizedException();
     await secondStep(this.db, u, b.totp);
+    // Said only after the password was proven, so it reveals nothing to others.
+    if (u.suspendedAt) throw new ForbiddenException('This account is suspended');
     // Logging in during the grace period cancels a pending deletion.
     if (u.deleteAt || u.pausedAt) await this.db.user.update({ where: { id: u.id }, data: { deleteAt: null, pausedAt: null } });
     return session(u.id, u.tokenVersion);

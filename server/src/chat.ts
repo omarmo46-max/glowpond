@@ -137,7 +137,12 @@ export class ChatApi {
   async react(@Req() r: any, @Param('id') id: string, @Body() b: any) {
     const m = await this.db.message.findUnique({ where: { id } });
     if (!m) throw new NotFoundException();
-    const { ids } = await this.access(r.userId, m.room);
+    const { ids, thread } = await this.access(r.userId, m.room);
+    if (thread) {
+      const people = await this.db.user.findMany({ where: { id: { in: ids } } });
+      if (await this.db.block.count({ where: { OR: people.map((p) => ({ blockerId: { in: ids }, blocked: p.username })) } }))
+        throw new ForbiddenException('Messages are blocked');
+    }
     const emoji = str(b.emoji, 8);
     if (!['❤️', '😂', '👍', '🔥', '😮', '😢'].includes(emoji)) throw new ForbiddenException('Unknown reaction');
     const key = { messageId: id, userId: r.userId };
@@ -242,6 +247,9 @@ export class ChatApi {
     const adult = new Date();
     adult.setFullYear(adult.getFullYear() - 18);
     const me = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    if (other.deleteAt || other.pausedAt) throw new NotFoundException('No such user');
+    if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: other.username }, { blockerId: other.id, blocked: me.username }] } }))
+      throw new ForbiddenException('This person does not accept new messages from you');
     if (other.birthDate > adult || me.birthDate > adult) throw new ForbiddenException('Direct messages are not available');
     if (other.dmPolicy === 'none' || (other.dmPolicy === 'following' && !(await this.db.follow.count({ where: { followerId: other.id, followed: me.username } }))))
       throw new ForbiddenException('This person does not accept new messages from you');

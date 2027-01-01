@@ -176,8 +176,10 @@ export class PondApi {
     const key = { userId_pondId: { userId, pondId } };
     const target = await this.db.membership.findUnique({ where: key });
     if (target?.role === 'OWNER' || (target?.role === 'MODERATOR' && role !== 'OWNER')) throw new ForbiddenException();
-    let data: { banned?: boolean; role?: 'MODERATOR' | 'MEMBER' };
-    if (b.action === 'ban') data = { banned: true, role: 'MEMBER' };
+    // Unban only lifts a real ban; it must not add someone to a pond without their invite.
+    if (b.action === 'unban' && !target?.banned) throw new ForbiddenException('They are not banned');
+    let data: { banned?: boolean; approved?: boolean; role?: 'MODERATOR' | 'MEMBER' };
+    if (b.action === 'ban') data = { banned: true, approved: false, role: 'MEMBER' };
     else if (b.action === 'unban') data = { banned: false };
     else if (b.action === 'mod' && role === 'OWNER' && target && !target.banned) data = { role: 'MODERATOR' };
     else throw new ForbiddenException();
@@ -224,6 +226,9 @@ export class PondApi {
     const p = await this.db.post.findUnique({ where: { id: postId } });
     if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
     if (p.authorId === r.userId) throw new ForbiddenException('You cannot award yourself');
+    const [me, author] = await Promise.all([r.userId, p.authorId].map((id) => this.db.user.findUniqueOrThrow({ where: { id } })));
+    if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: author.username }, { blockerId: author.id, blocked: me.username }] } }))
+      throw new ForbiddenException('You cannot award this person');
     const key = { userId: r.userId, postId };
     if (!(await this.db.award.findUnique({ where: { userId_postId: key } }))) await notify(this.db, p.authorId, r.userId, 'award');
     await this.db.award.upsert({ where: { userId_postId: key }, create: key, update: {} });

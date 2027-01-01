@@ -55,7 +55,11 @@ export class UsersApi {
     if (b.blocked === false) await this.db.block.deleteMany({ where: key });
     else {
       if (!(await this.db.user.findUnique({ where: { username: key.blocked } }))) throw new NotFoundException('No such user');
+      const me = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+      if (me.username === key.blocked) throw new BadRequestException('You cannot block yourself');
       await this.db.block.upsert({ where: { blockerId_blocked: key }, create: key, update: {} });
+      // A block ends following in both directions.
+      await this.db.follow.deleteMany({ where: { OR: [{ followerId: me.id, followed: key.blocked }, { followerId: (await this.db.user.findUniqueOrThrow({ where: { username: key.blocked } })).id, followed: me.username }] } });
     }
     return { ok: true };
   }
