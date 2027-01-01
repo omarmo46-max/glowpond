@@ -17,6 +17,21 @@ jobs:
         run: |
           set -o pipefail
           flutter test 2>&1 | tee out.txt || { echo "::error::$(grep -iE 'error|warning|expected|fail' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.41.9}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - run: flutter create --platforms=android .
+      - run: python3 tool/setup_platforms.py
+      - run: flutter pub get
+      - name: build
+        run: |
+          set -o pipefail
+          flutter build apk --debug 2>&1 | tee out.txt || { echo "::error::$(grep -iE 'error|fail|^e:|went wrong' out.txt | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
   server:
     runs-on: ubuntu-latest
     defaults: {run: {working-directory: server}}

@@ -33,6 +33,7 @@ flutter:
     - assets/art/f/
     - assets/art/avatars/
     - assets/art/gifts/
+    - assets/art/app_icons/
     - assets/sounds/
 
 # After `flutter create`, run: dart run flutter_launcher_icons

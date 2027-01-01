@@ -21,6 +21,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
+import 'app_icon.dart';
 import 'accounts.dart';
 import 'gifts.dart';
 import 'admin.dart';
@@ -252,6 +253,11 @@ class Settings extends ConsumerWidget {
       child: CustomScrollView(slivers: [
         CupertinoSliverNavigationBar(largeTitle: Text(t(context, 'Settings', 'الإعدادات'))),
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Appearance', 'المظهر')), children: [
+          if (canChangeIcon)
+            CupertinoListTile(
+                title: Text(t(context, 'App icon', 'أيقونة التطبيق')),
+                trailing: const CupertinoListTileChevron(),
+                onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const AppIconPage()))),
           row(t(context, 'Dark mode', 'الوضع الداكن'), darkProvider),
           CupertinoListTile(
               title: Text(t(context, 'Color theme', 'لون التطبيق')),
