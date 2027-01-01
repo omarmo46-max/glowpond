@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'theme.dart';
 
@@ -29,7 +28,6 @@ class _TabsState extends State<FloatingTabs> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final theme = CupertinoTheme.of(context);
-    final dark = theme.brightness == Brightness.dark;
     final typing = media.viewInsets.bottom > 0;
     final muted = CupertinoColors.systemGrey.resolveFrom(context);
     return ColoredBox(
@@ -47,25 +45,15 @@ class _TabsState extends State<FloatingTabs> {
         ),
         if (!typing)
           Positioned(
-            left: 16,
-            right: 16,
-            bottom: media.padding.bottom + 10,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.all(Radius.circular(32)),
-                  boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))]),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(32),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: theme.barBackgroundColor.withValues(alpha: .72),
-                        borderRadius: BorderRadius.circular(32),
-                        border: Border.all(color: (dark ? CupertinoColors.white : CupertinoColors.black).withValues(alpha: .08))),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Row(children: [
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              decoration: BoxDecoration(
+                  color: theme.scaffoldBackgroundColor,
+                  border: Border(top: BorderSide(color: muted.withValues(alpha: .3)))),
+              padding: EdgeInsets.fromLTRB(4, 4, 4, media.padding.bottom + 2),
+              child: Row(children: [
                         for (final (n, item) in widget.items.indexed)
                           Expanded(
                             child: Semantics(
@@ -92,10 +80,6 @@ class _TabsState extends State<FloatingTabs> {
                             ),
                           ),
                       ]),
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
       ]),

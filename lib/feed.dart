@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'share.dart';
 import 'ads.dart';
 import 'ranking.dart';
 import 'me_hub.dart';
@@ -105,10 +106,32 @@ class _FeedState extends ConsumerState<Feed> {
           key: const PageStorageKey('home-feed'),
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
-        CupertinoSliverNavigationBar(
-          largeTitle: const Text('Glowpond'),
-          leading: Directionality.of(context) == TextDirection.rtl ? bell(context) : actions(context, s),
-          trailing: Directionality.of(context) == TextDirection.rtl ? actions(context, s) : bell(context),
+        // Top bar: notifications, search capsule, new post and profile.
+        SliverToBoxAdapter(
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: Row(children: [
+                bell(context),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => _open(context, const Search()),
+                    child: Container(
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(21), border: Border.all(color: CupertinoColors.systemGrey.withOpacity(.4))),
+                      child: Text(t(context, 'Search Glowpond', 'ابحث في Glowpond'), style: const TextStyle(color: CupertinoColors.systemGrey)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                actions(context, s),
+              ]),
+            ),
+          ),
         ),
         // Bloop dives deeper the further you pull.
         CupertinoSliverRefreshControl(
@@ -132,13 +155,23 @@ class _FeedState extends ConsumerState<Feed> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
           sliver: SliverList.list(children: [
-            CupertinoSlidingSegmentedControl<bool>(
-              groupValue: following,
-              onValueChanged: (v) => setState(() => following = v!),
-              children: {false: Text(t(context, 'Discover', 'اكتشف')), true: Text(t(context, 'Following', 'المتابَعة'))},
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (final (value, label) in [(false, t(context, 'Discover', 'اكتشف')), (true, t(context, 'Following', 'المتابَعة'))])
+                CupertinoButton(
+                  onPressed: () => setState(() => following = value),
+                  child: Container(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(width: 2, color: following == value ? CupertinoTheme.of(context).primaryColor : const Color(0x00000000)))),
+                    child: Text(label,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: following == value ? CupertinoTheme.of(context).textTheme.textStyle.color : CupertinoColors.systemGrey)),
+                  ),
+                ),
+            ]),
             if (s.loading) const Padding(padding: EdgeInsets.all(24), child: SlowLoader()),
             if (!s.loading && (s.failed || posts.isEmpty))
               Padding(padding: const EdgeInsets.all(32), child: Column(children: [
@@ -341,6 +374,8 @@ class PostCard extends ConsumerWidget {
                 repost(context, s, post);
               })]),
             ]))),
+            if (post.removed == null)
+              pill([button(CupertinoIcons.arrowshape_turn_up_right, t(context, 'Share', 'مشاركة'), () => showShare(context, s, post))]),
             pill([button(post.saved ? CupertinoIcons.bookmark_fill : CupertinoIcons.bookmark, 'Save',
                 () {
               if (online && s.user == null) {
