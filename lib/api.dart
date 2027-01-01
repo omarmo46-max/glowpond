@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -70,6 +71,35 @@ void _clear(Store s) {
   });
 }
 
+class ApiError implements Exception {
+  ApiError(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message.isEmpty ? 'Error $status' : message;
+}
+
+/// What a person should read: no class names, and Arabic for the common cases.
+String errorText(BuildContext c, Object e) {
+  if (e is ApiError) {
+    if (e.status == 429) return t(c, 'Too many attempts. Wait a minute and try again.', 'محاولات كتيرة. استنى دقيقة وحاول تاني.');
+    if (e.status >= 500) return t(c, 'Something went wrong on our side. Try again.', 'حصلت مشكلة عندنا. حاول تاني.');
+    final arabic = Localizations.localeOf(c).languageCode == 'ar';
+    if (!arabic && e.message.isNotEmpty) return e.message;
+    return switch (e.status) {
+      401 => t(c, 'Please sign in again.', 'سجّل الدخول من جديد.'),
+      403 => t(c, 'You are not allowed to do that.', 'مش مسموح لك تعمل كده.'),
+      404 => t(c, 'This is no longer available.', 'المحتوى ده مبقاش متاح.'),
+      409 => t(c, 'That is already taken.', 'ده مستخدم قبل كده.'),
+      _ => t(c, 'Check what you entered and try again.', 'راجع البيانات وحاول تاني.'),
+    };
+  }
+  if (e is TimeoutException || e is http.ClientException) {
+    return t(c, 'No connection. Check the internet and try again.', 'مفيش اتصال. راجع الإنترنت وحاول تاني.');
+  }
+  return '$e'.replaceFirst('Exception: ', '');
+}
+
 Future<dynamic> api(String path, [Object? body]) async {
   final token = await _vault.read(key: 'token');
   final headers = {'content-type': 'application/json', 'x-device': kIsWeb ? 'web' : defaultTargetPlatform.name, if (token != null) 'authorization': 'Bearer $token'};
@@ -82,8 +112,14 @@ Future<dynamic> api(String path, [Object? body]) async {
     await _vault.delete(key: 'token');
     onExpired?.call();
   }
-  final data = r.body.isEmpty ? null : jsonDecode(r.body);
-  if (r.statusCode >= 400) throw Exception(data is Map ? data['message'] : r.statusCode);
+  dynamic data;
+  try {
+    data = r.body.isEmpty ? null : jsonDecode(r.body);
+  } on FormatException {
+    // A proxy error page is not JSON.
+    throw ApiError(r.statusCode >= 400 ? r.statusCode : 502, '');
+  }
+  if (r.statusCode >= 400) throw ApiError(r.statusCode, data is Map ? '${data['message']}' : '');
   return data;
 }
 
@@ -95,8 +131,8 @@ Future<void> sync(BuildContext context, Future<void> Function() job) async {
     if (!context.mounted) return;
     await showCupertinoDialog<void>(
         context: context,
-        builder: (c) => CupertinoAlertDialog(content: Text('$e'), actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: const Text('OK'))
+        builder: (c) => CupertinoAlertDialog(content: Text(errorText(context, e)), actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(t(context, 'OK', 'حسناً')))
             ]));
   }
 }
@@ -110,6 +146,18 @@ List<Map<String, Object>> spansJson(List<Span> s) =>
     [for (final e in s) {'start': e.start, 'end': e.end, 'fx': e.fx.name}];
 
 /// Loads everything and records whether it worked, so the feed can say so.
+/// Keeps an active person signed in instead of expiring them after a week.
+Future<void> refreshSession(Store s) async {
+  try {
+    final token = (await api('me/refresh', {}))['token'] as String;
+    await _vault.write(key: 'token', value: token);
+    final all = await savedAccounts();
+    if (s.user != null && all.containsKey(s.user)) await _saveAccounts(all..[s.user!] = token);
+  } catch (_) {
+    // Offline: the current token still works until it expires.
+  }
+}
+
 Future<void> reload(Store s, {bool keep = false}) async {
   try {
     await loadAll(s, keep: keep);

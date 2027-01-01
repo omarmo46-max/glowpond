@@ -29,7 +29,7 @@ export async function userOf(db: Db, token: string, device = ''): Promise<string
   return u.id;
 }
 
-export const session = (id: string, v = 0) => ({ token: jwt.sign({ sub: id, v, sid: randomUUID() }, secret(), { expiresIn: '7d' }) });
+export const session = (id: string, v = 0, sid: string = randomUUID()) => ({ token: jwt.sign({ sub: id, v, sid }, secret(), { expiresIn: '7d' }) });
 
 @Injectable()
 export class Auth implements CanActivate {

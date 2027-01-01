@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Auth, Db, str } from './core';
+import { Auth, Db, oldEnough, str } from './core';
 
 const LIMIT = 30;
 
@@ -18,6 +18,8 @@ export class GroupApi {
     if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
     const blocked = await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: u.username }, { blockerId: u.id, blocked: me.username }] } });
     const follows = u.dmPolicy === 'following' && !!(await this.db.follow.count({ where: { followerId: u.id, followed: me.username } }));
+    // Private chats are for adults, the same rule as direct messages.
+    if (!oldEnough(me.birthDate, 18) || !oldEnough(u.birthDate, 18)) throw new ForbiddenException('Group chats are not available');
     if (u.id !== me.id && (blocked || !(u.dmPolicy === 'all' || follows))) throw new ForbiddenException(`You cannot add ${u.username}`);
     return u.id;
   }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'models.dart';
 import 'api.dart';
 import 'progress.dart';
 import 'theme.dart';
@@ -128,7 +130,10 @@ class _ArrivalsState extends State<GiftArrivals> with WidgetsBindingObserver {
     super.initState();
     if (!online) return;
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => check());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      refreshSession(ProviderScope.containerOf(context, listen: false).read(storeProvider));
+      check();
+    });
     timer = Timer.periodic(const Duration(seconds: 30), (_) => check());
   }
 

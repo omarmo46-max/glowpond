@@ -2,7 +2,7 @@ import { flood } from './safety';
 import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Auth, Db, str, userOf, vanishAt, PROFILE } from './core';
+import { Auth, Db, str, userOf, vanishAt, PROFILE, oldEnough } from './core';
 
 export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group|topic):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
@@ -77,6 +77,8 @@ export class ChatApi {
       const groupId = kind === 'group' ? id ?? '' : (await this.db.chatTopic.findUnique({ where: { id: id ?? '' } }))?.groupId ?? '';
       const ids = (await this.db.chatMember.findMany({ where: { groupId } })).map((m) => m.userId);
       if (!ids.includes(userId)) throw new ForbiddenException('You are not in this group');
+      const me = await this.db.user.findUniqueOrThrow({ where: { id: userId } });
+      if (!oldEnough(me.birthDate, 18)) throw new ForbiddenException('Group chats are not available');
       return { ids, thread: null };
     }
     const thread = await this.db.dmThread.findUnique({ where: { id: id ?? '' } });

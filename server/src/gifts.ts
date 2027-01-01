@@ -46,7 +46,7 @@ export class GiftApi {
     ]);
     const open = await maySee(this.db, r.userId, u);
     const count = new Map((open ? got : []).map((g) => [g.gift, g._count._all]));
-    return { glow, recent: (open ? last : []).map((g) => ({ gift: g.gift, from: g.from.username })), gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
+    return { glow, recent: (u.id === r.userId ? last : []).map((g) => ({ gift: g.gift, from: g.from.username })), gifts: GIFTS.map(([id, emoji, need]) => ({ id, emoji, need, locked: glow < need, received: count.get(id) ?? 0 })) };
   }
 
   @Post(':username')

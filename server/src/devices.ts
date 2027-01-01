@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
-import { Auth, Db } from './core';
+import { Auth, Db, session } from './core';
 
 const sidOf = (r: any) => (jwt.decode(String(r.headers.authorization).replace('Bearer ', '')) as jwt.JwtPayload | null)?.sid ?? '';
 
@@ -27,6 +27,13 @@ export class DevicesApi {
     const done = await this.db.session.updateMany({ where: { id, userId: r.userId }, data: { revoked: true } });
     if (!done.count) throw new NotFoundException();
     return { ok: true };
+  }
+
+  /** A fresh week for someone who is still using the app; same session, so ending it still works. */
+  @Post('refresh')
+  async refresh(@Req() r: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    return session(u.id, u.tokenVersion, sidOf(r) || undefined);
   }
 
   /** Numbers about your own posts only. */
