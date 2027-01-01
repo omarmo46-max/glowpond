@@ -71,7 +71,10 @@ class _FeedState extends ConsumerState<Feed> {
         CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => _open(context, const MePage()),
-            child: Text(t(context, 'You', 'أنت'), style: const TextStyle(fontWeight: FontWeight.w700))),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Avatar(s.avatar, size: 28, photo: s.photo, name: s.user),
+              Text(t(context, 'You', 'أنت'), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w700)),
+            ])),
       ]);
 
   @override
