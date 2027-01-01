@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'theme.dart';
 
@@ -28,6 +29,7 @@ class _TabsState extends State<FloatingTabs> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final theme = CupertinoTheme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final typing = media.viewInsets.bottom > 0;
     final muted = CupertinoColors.systemGrey.resolveFrom(context);
     return ColoredBox(
@@ -45,15 +47,25 @@ class _TabsState extends State<FloatingTabs> {
         ),
         if (!typing)
           Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              decoration: BoxDecoration(
-                  color: theme.scaffoldBackgroundColor,
-                  border: Border(top: BorderSide(color: muted.withValues(alpha: .3)))),
-              padding: EdgeInsets.fromLTRB(4, 4, 4, media.padding.bottom + 2),
-              child: Row(children: [
+            left: 12,
+            right: 12,
+            bottom: media.padding.bottom + 10,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                  borderRadius: BorderRadius.all(Radius.circular(32)),
+                  boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))]),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(32),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: theme.barBackgroundColor.withValues(alpha: .72),
+                        borderRadius: BorderRadius.circular(32),
+                        border: Border.all(color: (dark ? CupertinoColors.white : CupertinoColors.black).withValues(alpha: .08))),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Row(children: [
                         for (final (n, item) in widget.items.indexed)
                           Expanded(
                             child: Semantics(
@@ -66,20 +78,24 @@ class _TabsState extends State<FloatingTabs> {
                                   duration: Duration(milliseconds: still(context) ? 0 : 200),
                                   padding: const EdgeInsets.symmetric(vertical: 6),
                                   decoration: BoxDecoration(
-                                      color: theme.primaryColor.withValues(alpha: n == index ? .16 : 0),
+                                      color: (dark ? CupertinoColors.white : CupertinoColors.black).withValues(alpha: n == index ? .12 : 0),
                                       borderRadius: BorderRadius.circular(26)),
                                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(item.$1, size: 22, color: n == index ? theme.primaryColor : muted),
+                                    Icon(item.$1, size: 26, color: n == index ? theme.primaryColor : muted),
                                     Text(item.$2,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.textStyle.copyWith(fontSize: 11, color: n == index ? theme.primaryColor : muted)),
+                                        style: theme.textTheme.textStyle.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: n == index ? theme.primaryColor : muted)),
                                   ]),
                                 ),
                               ),
                             ),
                           ),
                       ]),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
       ]),
