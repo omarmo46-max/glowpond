@@ -13,7 +13,7 @@ export class ContestApi {
     const contests = await this.db.contest.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { entries: true } });
     return Promise.all(contests.map(async (c) => {
       const posts = await this.db.post.findMany({
-        where: { id: { in: c.entries.map((e) => e.postId) }, removed: null, archivedAt: null, AND: [readable('')], author: { deleteAt: null, pausedAt: null } },
+        where: { id: { in: c.entries.map((e) => e.postId) }, removed: null, archivedAt: null, AND: [await readable(this.db, '')], author: { deleteAt: null, pausedAt: null } },
         include: { author: { select: { username: true } }, votes: { where: { createdAt: { lte: c.endsAt } }, select: { value: true } } },
       });
       const entries = posts.map((p) => ({ author: p.author.username, pond: p.pondId, text: p.text.slice(0, 120), score: p.votes.reduce((s, v) => s + v.value, 0) }))
@@ -37,7 +37,7 @@ export class ContestApi {
     if (!c) throw new NotFoundException();
     if (c.endsAt <= new Date()) throw new ForbiddenException('This contest has ended');
     const p = await this.db.post.findFirst({ where: { id: str(b.postId, 60), authorId: r.userId, removed: null, archivedAt: null, repostOf: null,
-      createdAt: { gte: c.createdAt, lte: new Date() }, AND: [readable('')] } });
+      createdAt: { gte: c.createdAt, lte: new Date() }, AND: [await readable(this.db, '')] } });
     if (!p) throw new BadRequestException('Pick a post of yours, in a public pond, written after the contest began');
     const key = { contestId, userId: r.userId };
     await this.db.contestEntry.upsert({ where: { contestId_userId: key }, create: { ...key, postId: p.id }, update: { postId: p.id } });

@@ -165,7 +165,7 @@ export class ContentApi {
   }
 
   private async post(id: string, userId: string) {
-    const p = await this.db.post.findFirst({ where: { id, AND: [readable(userId)] } });
+    const p = await this.db.post.findFirst({ where: { id, AND: [await readable(this.db, userId)] } });
     if (!p || p.removed || p.archivedAt || p.createdAt > new Date()) throw new NotFoundException();
     return p;
   }
@@ -248,13 +248,13 @@ export class ContentApi {
     const until = before ? new Date(String(before)) : null;
     if (until && Number.isNaN(until.getTime())) throw new BadRequestException('Bad date');
     const posts = await this.db.post.findMany({
-      where: { AND: [readable(userId)], id, series: series ? String(series) : undefined, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
+      where: { AND: [await readable(this.db, userId)], id, series: series ? String(series) : undefined, removed: null, archivedAt: null, createdAt: until && until < new Date() ? { lt: until } : { lte: new Date() }, pondId: pond ? String(pond) : undefined,
         author: { deleteAt: null, pausedAt: null, username: author ? String(author) : undefined } },
       orderBy: { createdAt: 'desc' }, take: 50,
       include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true } } } }, votes: { select: { value: true } }, pollVotes: { select: { option: true, extra: true } }, pond: { select: { hideScoreHours: true } }, _count: { select: { awards: true, reports: true } } },
     });
     const sources = new Map((await this.db.post.findMany({
-      where: { AND: [readable(userId)], id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
+      where: { AND: [await readable(this.db, userId)], id: { in: posts.flatMap((p) => p.repostOf ? [p.repostOf] : []) }, removed: null, archivedAt: null, author: { deleteAt: null, pausedAt: null } },
       select: { id: true, pondId: true, text: true, image: true, author: { select: { username: true } } },
     })).map((p) => [p.id, { id: p.id, pond: p.pondId, text: p.text, image: p.image, author: p.author.username }]));
     const partners = new Map((await this.db.user.findMany({
@@ -276,6 +276,11 @@ export class ContentApi {
   @Post('ponds/:pond/posts') @UseGuards(Auth)
   async create(@Req() r: any, @Param('pond') pondId: string, @Body() b: any) {
     flood(r.userId, 'post', b.text);
+    if (pondId === FOLLOWERS) {
+      await this.db.pond.upsert({ where: { name: FOLLOWERS }, create: { name: FOLLOWERS }, update: {} });
+      const key = { userId: r.userId, pondId };
+      await this.db.membership.upsert({ where: { userId_pondId: key }, create: key, update: {} });
+    }
     if ((await this.db.pond.findUnique({ where: { name: pondId } }))?.closed) throw new ForbiddenException('This pond is closed to new posts');
     const need = (await this.db.pond.findUnique({ where: { name: pondId } }))?.minGlow ?? 0;
     if (need > 0 && (await glowOf(this.db, r.userId)) < need) throw new ForbiddenException(`You need ${need} Glow to post here`);

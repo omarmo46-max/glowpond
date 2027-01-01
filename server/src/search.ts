@@ -16,7 +16,7 @@ export class SearchApi {
     const me = await viewer(this.db, r);
     const [posts, ponds, users] = await Promise.all([
       this.db.post.findMany({
-        where: { AND: [readable(me)], removed: null, archivedAt: null, createdAt: dateRange(from, to), text: has, pondId: pond ? String(pond) : undefined, author: { deleteAt: null, pausedAt: null } },
+        where: { AND: [await readable(this.db, me)], removed: null, archivedAt: null, createdAt: dateRange(from, to), text: has, pondId: pond ? String(pond) : undefined, author: { deleteAt: null, pausedAt: null } },
         orderBy: { createdAt: 'desc' }, take: 25, select: { id: true, pondId: true, text: true, author: { select: { username: true } } },
       }),
       this.db.pond.findMany({ where: { name: has }, take: 10, select: { name: true } }),

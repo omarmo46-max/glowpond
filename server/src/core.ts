@@ -255,10 +255,25 @@ export async function announce(db: Db, p: { pondId: string; authorId: string; te
   for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
 }
 
-/** Posts this person may read: public ponds, plus private ponds they belong to. */
-export const readable = (userId: string) => ({
-  pond: userId ? { OR: [{ private: false }, { members: { some: { userId, banned: false } } }] } : { private: false },
-});
+/** The place for posts that belong to no pond: they are for followers only. */
+export const FOLLOWERS = '~me';
+
+/** Posts this person may read: public ponds, private ponds they belong to, and followers-only posts
+ * of people they follow who have not blocked them. */
+export async function readable(db: Db, userId: string) {
+  if (!userId) return { followersOnly: false, pond: { private: false } };
+  const me = await db.user.findUnique({ where: { id: userId }, select: { username: true } });
+  const followed = (await db.follow.findMany({ where: { followerId: userId }, select: { followed: true } })).map((f) => f.followed);
+  const blockedBy = (await db.block.findMany({ where: { blocked: me?.username ?? '' }, select: { blockerId: true } })).map((x) => x.blockerId);
+  return {
+    pond: { OR: [{ private: false }, { members: { some: { userId, banned: false } } }] },
+    OR: [
+      { followersOnly: false },
+      { authorId: userId },
+      { author: { username: { in: followed } }, authorId: { notIn: blockedBy } },
+    ],
+  };
+}
 
 /** The signed-in person on a public route, or '' for a visitor. */
 export async function viewer(db: Db, req: any): Promise<string> {
