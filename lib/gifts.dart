@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models.dart';
 import 'api.dart';
 import 'gift_fx.dart';
-import 'progress.dart';
 import 'theme.dart';
 
 const _names = {

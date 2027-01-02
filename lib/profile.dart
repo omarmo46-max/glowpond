@@ -15,7 +15,6 @@ import 'loading.dart';
 import 'me.dart';
 import 'models.dart';
 import 'ponds.dart';
-import 'progress.dart';
 import 'rank.dart';
 import 'theme.dart';
 
