@@ -307,6 +307,8 @@ class Settings extends ConsumerWidget {
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Account', 'الحساب')), children: [
           if (ref.watch(storeProvider).user != null)
             _nav(context, CupertinoIcons.person_crop_circle, t(context, 'My page', 'صفحتي'), () => UserPage(ref.read(storeProvider).user!)),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.tray, t(context, 'Inbox', 'الوارد'), () => const Inbox()),
           _nav(context, CupertinoIcons.smiley, t(context, 'My avatar', 'الأفاتار'), () => const AvatarMaker()),
           if (online && ref.watch(storeProvider).user != null)
             _nav(context, CupertinoIcons.person_2, t(context, 'Accounts', 'الحسابات'), () => Accounts(ref.read(storeProvider))),
@@ -332,12 +334,10 @@ class Settings extends ConsumerWidget {
           _nav(context, CupertinoIcons.slider_horizontal_3, t(context, 'Feed filters and muting', 'الفلاتر والكتم'), () => const MutedWords()),
           _nav(context, CupertinoIcons.eye_slash, t(context, 'Hidden posts', 'المنشورات المخفية'), () => const HiddenPosts()),
           if (online && ref.watch(storeProvider).user != null)
-            _nav(context, CupertinoIcons.tray, t(context, 'Inbox', 'الوارد'), () => const Inbox()),
-          if (online && ref.watch(storeProvider).user != null)
             _nav(context, CupertinoIcons.arrow_counterclockwise, t(context, 'Removed posts and appeals', 'المنشورات المُزالة والاستئناف'), () => const Moderation()),
         ])),
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Discover', 'الاستكشاف')), children: [
-          _nav(context, CupertinoIcons.compass, t(context, 'Explore and tools', 'استكشاف وأدوات'), () => const Tools()),
+          _nav(context, CupertinoIcons.compass, t(context, 'Tools', 'الأدوات'), () => const Tools()),
           _nav(context, CupertinoIcons.search, t(context, 'Explore', 'استكشاف'), () => const Explore()),
           _nav(context, CupertinoIcons.drop, t(context, 'Ponds', 'البرك'), () => const Ponds()),
           _nav(context, CupertinoIcons.square_stack_3d_up, t(context, 'Sticker store', 'متجر الملصقات'), () => const StickerStore()),
@@ -348,7 +348,7 @@ class Settings extends ConsumerWidget {
           _nav(context, CupertinoIcons.bubble_left, 'Bloop', () => const Gallery()),
         ])),
         SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Sounds', 'الأصوات')), children: [
-          row(t(context, 'Sounds', 'الأصوات'), soundProvider),
+          row(t(context, 'Play sounds', 'تشغيل الأصوات'), soundProvider),
           if (ref.watch(soundProvider))
             CupertinoListTile(
                 title: Text(t(context, 'Tap sound', 'صوت الضغط')),

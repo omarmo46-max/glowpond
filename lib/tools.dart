@@ -60,7 +60,7 @@ class Tools extends ConsumerWidget {
         trailing: CupertinoSwitch(
             value: s.flags.contains(flag),
             onChanged: (v) => s.change(() => v ? s.flags.add(flag) : s.flags.remove(flag))));
-    return _page(context, t(context, 'Explore and tools', 'استكشاف وأدوات'), [
+    return _page(context, t(context, 'Tools', 'الأدوات'), [
       // 1. The person's own Bloop mood.
       Center(child: Bloop(mood: moodOf(s.flags), size: 120)),
       Wrap(alignment: WrapAlignment.center, children: [

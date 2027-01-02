@@ -197,7 +197,9 @@ class _FeedState extends ConsumerState<Feed> {
                 Text(
                     s.failed
                         ? t(context, "Couldn't reach the pond.", 'تعذر الوصول إلى البركة.')
-                        : t(context, 'Nothing here yet. Be the first splash.', 'لا شيء هنا بعد. كن أول من يصنع موجة.'),
+                        : following
+                            ? t(context, 'Follow people or join ponds to fill this page.', 'تابع أشخاصاً أو انضم إلى برك لتمتلئ هذه الصفحة.')
+                            : t(context, 'Nothing here yet. Be the first splash.', 'لا شيء هنا بعد. كن أول من يصنع موجة.'),
                     textAlign: TextAlign.center),
                 if (s.failed)
                   CupertinoButton(
@@ -207,6 +209,7 @@ class _FeedState extends ConsumerState<Feed> {
                       },
                       child: Text(t(context, 'Try again', 'حاول مرة أخرى'))),
               ])),
+            if (!s.loading && !s.failed && posts.isEmpty) const SuggestedPonds(key: ValueKey('suggested-ponds')),
             for (final (i, p) in posts.indexed) ...[
               if (i == 4) const AdSlot('feed', key: ValueKey('feed-ad')),
               Appear(p, key: ValueKey<Object>(p.id ?? p), child: Press(child: PostCard(p))),
