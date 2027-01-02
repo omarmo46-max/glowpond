@@ -330,3 +330,11 @@ test('Arabic search ignores hamza, taa marbuta and tashkeel', async () => {
   const found = (await call(`search?q=${encodeURIComponent(`احمد ${run}`)}`, { token: a })).data.posts;
   assert.equal(found.length, 1);
 });
+
+test('a notice says which post it is about', async () => {
+  const a = await register('tap'), b = await register('pon');
+  const post = (await call('ponds/gaming/posts', { token: a, body: { text: 'tap me' } })).data;
+  await call(`posts/${post.id}/comments`, { token: b, body: { text: 'hello' } });
+  const items = (await call('me/notices', { token: a })).data.items;
+  assert.ok(items.some((n) => n.kind === 'reply' && n.postId === post.id));
+});

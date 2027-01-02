@@ -70,3 +70,17 @@ List<T> spreadTypes<T>(List<T> posts, String Function(T) type) {
   }
   return out;
 }
+
+/// Notices grouped by the post they lead to, then by kind. Newest post first,
+/// with moderator replies ahead of everything.
+List<(String? postId, String kind, List<String> actors)> groupByPost(List notices) {
+  final posts = <String?, List>{};
+  for (final n in notices) {
+    posts.putIfAbsent(n['postId'] as String?, () => []).add(n);
+  }
+  final all = [
+    for (final e in posts.entries)
+      for (final (kind, actors) in groupNotices(e.value)) (e.key, kind, actors)
+  ];
+  return [...all.where((g) => g.$2 == 'mod'), ...all.where((g) => g.$2 != 'mod')];
+}

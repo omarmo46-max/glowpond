@@ -79,7 +79,7 @@ export class GiftApi {
       if (e.code === 'P2002') throw new HttpException('You already gave a gift here', 409);
       throw e;
     }
-    await notify(this.db, to.id, me.id, 'gift');
+    await notify(this.db, to.id, me.id, 'gift', postId);
     return { ok: true };
   }
 

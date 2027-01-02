@@ -80,7 +80,7 @@ export class MeApi {
     const items = await this.db.notice.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, take: 50 });
     // Opening the inbox reads everything in it.
     await this.db.user.update({ where: { id: u.id }, data: { noticesSeenAt: new Date() } });
-    return { muted: u.muted, keywords: u.keywords, quietFrom: u.quietFrom, quietTo: u.quietTo, items: items.map((n) => ({ kind: n.kind, actor: n.actor })) };
+    return { muted: u.muted, keywords: u.keywords, quietFrom: u.quietFrom, quietTo: u.quietTo, items: items.map((n) => ({ kind: n.kind, actor: n.actor, postId: n.postId })) };
   }
 
   @Post('keywords')

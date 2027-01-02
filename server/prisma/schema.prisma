@@ -278,6 +278,7 @@ model PollVote {
   @@id([userId, postId])
 }
 model Notice {
+  postId    String? // where a tap leads
   id        String   @id @default(cuid())
   userId    String
   kind      String

@@ -107,7 +107,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift' | 'invite' | 'convinced' | 'outcome') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift' | 'invite' | 'convinced' | 'outcome', postId?: string) {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -115,7 +115,7 @@ export async function notify(db: Db, userId: string, actorId: string, kind: 'rep
   ]);
   // Nobody hears from a person they blocked.
   if (to && from && (await db.block.count({ where: { blockerId: userId, blocked: from.username } }))) return;
-  if (to && from && !to.muted.includes(kind) && (kind === 'mod' || (!(to.quietUntil && to.quietUntil > new Date()) && !inQuietHours(to.quietFrom, to.quietTo)))) await db.notice.create({ data: { userId, kind, actor: from.username } });
+  if (to && from && !to.muted.includes(kind) && (kind === 'mod' || (!(to.quietUntil && to.quietUntil > new Date()) && !inQuietHours(to.quietFrom, to.quietTo)))) await db.notice.create({ data: { userId, kind, actor: from.username, postId } });
 }
 
 /** Lowercase words only, without Arabic vowel marks or tatweel. */
@@ -160,11 +160,11 @@ export async function glowOf(db: Db, userId: string) {
 export const mentions = (text: string) =>
   [...new Set([...text.matchAll(/(?<![\p{L}\p{N}_@.])@([a-z0-9_]{3,20})(?![a-z0-9_])/giu)].map((m) => m[1].toLowerCase()))].slice(0, 5);
 
-export async function notifyMentions(db: Db, text: string, actorId: string, skip?: string): Promise<string[]> {
+export async function notifyMentions(db: Db, text: string, actorId: string, skip?: string, postId?: string): Promise<string[]> {
   const names = mentions(text);
   if (!names.length) return [];
   const users = await db.user.findMany({ where: { username: { in: names }, deleteAt: null, pausedAt: null } });
-  for (const u of users) if (u.id !== skip) await notify(db, u.id, actorId, 'mention');
+  for (const u of users) if (u.id !== skip) await notify(db, u.id, actorId, 'mention', postId);
   return users.map((u) => u.id);
 }
 
@@ -223,12 +223,12 @@ export function pollChoices(v: unknown, count: number, multi: boolean): number[]
 /** Which keyword lists match a text, by whole words. */
 export const hasKeyword = (keywords: string[], text: string) => keywords.some((w) => plain(text).includes(` ${w} `));
 
-export async function notifyKeywords(db: Db, pondId: string, text: string, actorId: string, skip: string[]) {
+export async function notifyKeywords(db: Db, pondId: string, text: string, actorId: string, skip: string[], postId?: string) {
   // An ordinary post is not readable by everyone, so only the author's followers are told about one.
   const fans = pondId === PROFILE ? (await db.follow.findMany({ where: { followed: (await db.user.findUniqueOrThrow({ where: { id: actorId } })).username } })).map((f) => f.followerId) : null;
   const people = await db.user.findMany({ where: { id: { notIn: [actorId, ...skip], ...(fans ? { in: fans } : {}) }, keywords: { isEmpty: false },
     deleteAt: null, pausedAt: null, memberships: { some: { pondId, banned: false } } }, select: { id: true, keywords: true }, take: 1000 });
-  for (const u of people) if (hasKeyword(u.keywords, text)) await notify(db, u.id, actorId, 'keyword');
+  for (const u of people) if (hasKeyword(u.keywords, text)) await notify(db, u.id, actorId, 'keyword', postId);
 }
 
 /** Options may have a picture each: none at all, or one slot per option. */
@@ -251,15 +251,15 @@ export async function purgeMessages(db: Db) {
 export const PENDING = 'PENDING_APPROVAL';
 
 /** Tells people about a post that has just become visible. */
-export async function announce(db: Db, p: { pondId: string; authorId: string; text: string }) {
-  const mentioned = await notifyMentions(db, p.text, p.authorId);
-  await notifyKeywords(db, p.pondId, p.text, p.authorId, mentioned);
+export async function announce(db: Db, p: { id: string; pondId: string; authorId: string; text: string }) {
+  const mentioned = await notifyMentions(db, p.text, p.authorId, undefined, p.id);
+  await notifyKeywords(db, p.pondId, p.text, p.authorId, mentioned, p.id);
   const author = await db.user.findUnique({ where: { id: p.authorId } });
   if (!author) return;
   const rows = await db.follow.findMany({ where: { followed: author.username, bell: true, followerId: { notIn: mentioned } }, take: 500 });
   const blocked = new Set((await db.block.findMany({ where: { blockerId: p.authorId } })).map((b) => b.blocked));
   const people = await db.user.findMany({ where: { id: { in: rows.map((x) => x.followerId) } }, select: { id: true, username: true } });
-  for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
+  for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post', p.id);
 }
 
 /** Sends mentions, keyword and bell notices for scheduled posts once their time has come. */

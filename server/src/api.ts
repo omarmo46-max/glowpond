@@ -463,10 +463,10 @@ export class ContentApi {
     // Notify only after the comment exists.
     const replied = parent?.authorId ?? p.authorId;
     const role = (await this.member(r.userId, p.pondId))?.role;
-    await notify(this.db, replied, r.userId, role && role !== 'MEMBER' ? 'mod' : 'reply');
-    const mentioned = await notifyMentions(this.db, text, r.userId, replied);
+    await notify(this.db, replied, r.userId, role && role !== 'MEMBER' ? 'mod' : 'reply', postId);
+    const mentioned = await notifyMentions(this.db, text, r.userId, replied, postId);
     const followers = await this.db.postFollow.findMany({ where: { postId, userId: { notIn: [replied, ...mentioned] } }, take: 500 });
-    for (const f of followers) await notify(this.db, f.userId, r.userId, 'follow');
+    for (const f of followers) await notify(this.db, f.userId, r.userId, 'follow', postId);
     return created;
   }
 
@@ -539,7 +539,7 @@ export class ContentApi {
     // outcomeAt stays after a removal, so writing it again does not notify twice.
     if (text && !p.outcomeAt) {
       const people = await this.db.comment.findMany({ where: { postId: id, deleted: false, authorId: { not: r.userId } }, distinct: ['authorId'], select: { authorId: true }, take: 500 });
-      for (const c of people) await notify(this.db, c.authorId, r.userId, 'outcome');
+      for (const c of people) await notify(this.db, c.authorId, r.userId, 'outcome', id);
     }
     return { ok: true };
   }
@@ -559,7 +559,7 @@ export class ContentApi {
     if (old?.commentId === commentId) await this.db.convinced.delete({ where: { postId_userId: key } });
     else await this.db.convinced.upsert({ where: { postId_userId: key }, create: { ...key, commentId }, update: { commentId } });
     // Only the first choice on a post notifies, so switching back and forth is silent.
-    if (!old) await notify(this.db, c.authorId, r.userId, 'convinced');
+    if (!old) await notify(this.db, c.authorId, r.userId, 'convinced', c.postId);
     return { ok: true };
   }
 

@@ -249,7 +249,7 @@ export class PondApi {
     if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: author.username }, { blockerId: author.id, blocked: me.username }] } }))
       throw new ForbiddenException('You cannot award this person');
     const key = { userId: r.userId, postId };
-    if (!(await this.db.award.findUnique({ where: { userId_postId: key } }))) await notify(this.db, p.authorId, r.userId, 'award');
+    if (!(await this.db.award.findUnique({ where: { userId_postId: key } }))) await notify(this.db, p.authorId, r.userId, 'award', postId);
     await this.db.award.upsert({ where: { userId_postId: key }, create: key, update: {} });
     return { ok: true };
   }

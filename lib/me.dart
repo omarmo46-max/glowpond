@@ -1,3 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'feed.dart';
+import 'profile.dart';
+import 'models.dart';
 import 'package:flutter/cupertino.dart';
 import 'smart.dart';
 import 'pond_hub.dart';
@@ -72,6 +76,12 @@ class _InboxState extends State<Inbox> {
     await setQuiet(from, to);
   }
 
+  Future<void> openPost(String id) => sync(context, () async {
+        final store = ProviderScope.containerOf(context, listen: false).read(storeProvider);
+        final post = await fetchPost(store, id);
+        if (mounted) await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostPage(post)));
+      });
+
   Future<void> load() => sync(context, () async {
         final n = await api('me/notices');
         final p = await api('me/scheduled') as List;
@@ -110,16 +120,21 @@ class _InboxState extends State<Inbox> {
           Padding(
               padding: const EdgeInsets.all(24),
               child: Text(t(context, 'No notifications yet.', 'لا توجد إشعارات بعد.'), textAlign: TextAlign.center)),
-        for (final (kind, actors) in groupNotices(notices))
+        for (final (postId, kind, actors) in groupByPost(notices))
           CupertinoListTile(
               title: Text('${kinds[kind] ?? kind} (${actors.length})'),
               // The weekly summary is about you, so it names nobody.
               subtitle: Text(kind == 'week' ? t(context, 'Your week is ready. Tap to see it.', 'ملخص أسبوعك جاهز. اضغط لعرضه.') : actorsLine(actors)),
-              trailing: kind == 'invite' || kind == 'week' ? const CupertinoListTileChevron() : null,
-              onTap: kind != 'invite' && kind != 'week'
-                  ? null
-                  : () => Navigator.of(context).push(CupertinoPageRoute<void>(
-                      builder: (_) => kind == 'invite' ? const CoauthorInvites() : const WeekPage()))),
+              trailing: kind == 'invite' || kind == 'week' || postId != null ? const CupertinoListTileChevron() : null,
+              onTap: kind == 'invite' || kind == 'week'
+                  ? () => Navigator.of(context).push(CupertinoPageRoute<void>(
+                      builder: (_) => kind == 'invite' ? const CoauthorInvites() : const WeekPage()))
+                  : postId != null
+                      ? () => openPost(postId)
+                      // A new follower has no post: their page is the place to go.
+                      : actors.length == 1
+                          ? () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => UserPage(actors.first)))
+                          : null),
         if (scheduled.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Scheduled', 'المجدولة'))),
         for (final p in scheduled)
           CupertinoListTile(
