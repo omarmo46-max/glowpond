@@ -937,6 +937,7 @@ class _PostPageState extends ConsumerState<PostPage> {
             padding: const EdgeInsets.all(8),
             child: CupertinoTextField(
               controller: input,
+              maxLength: 5000,
               enabled: !widget.post.locked,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
@@ -1005,15 +1006,27 @@ class _ComposerState extends ConsumerState<Composer> {
   TextEditingController altFor(String name) => altInputs.putIfAbsent(name, TextEditingController.new);
   List<String> get pictures => [if (image != null) image!, ...images];
   int? draftId;
-  var savedNote = false;
+  String? savedState; // what the last saved draft holds
+  bool get savedNote => savedState != null && savedState == snapshot();
+
+  /// Everything a draft keeps, to tell whether something changed since saving.
+  String snapshot() => [pond, input.text, sticker, flair, linkInput.text, pollInput.text, delay, ...pictures, video, ai,
+        pollDays, hideResults, pollMulti, seriesInput.text, ...optionImages.values, for (final n in pictures) altFor(n).text,
+        for (final e in spans) '${e.start}-${e.end}-${e.fx.name}'].join('\u0000');
+
+  /// A photo, poll or link with no text yet is still work worth keeping.
+  bool get hasWork =>
+      input.text.trim().isNotEmpty || linkInput.text.trim().isNotEmpty || pollInput.text.trim().isNotEmpty ||
+      pictures.isNotEmpty || video != null || sticker != null;
 
   Future<void> saveDraft() async {
+    final state = snapshot();
     final id = draftId ??= DateTime.now().millisecondsSinceEpoch;
     await putDraft(ref.read(storeProvider).user, Draft(id: id, pond: pond, text: input.text, spans: spans,
         sticker: sticker, flair: flair, link: linkInput.text, poll: pollInput.text, delay: delay,
         image: image, images: images, video: video, ai: ai, pollDays: pollDays, hideResults: hideResults, pollMulti: pollMulti, series: seriesInput.text, optionImages: {...optionImages},
         alts: {for (final n in pictures) n: altFor(n).text}));
-    if (mounted) setState(() => savedNote = true);
+    if (mounted) setState(() => savedState = state);
   }
 
   Future<void> openDrafts() async {
@@ -1044,6 +1057,7 @@ class _ComposerState extends ConsumerState<Composer> {
       for (final e in d.alts.entries) {
         altFor(e.key).text = e.value;
       }
+      savedState = snapshot();
     });
   }
 
@@ -1067,7 +1081,6 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void changed(String now) => setState(() {
-        savedNote = false;
         spans = shiftSpans(old, now, spans);
         old = now;
       });
@@ -1103,7 +1116,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: input.text.trim().isEmpty || savedNote,
+        canPop: !hasWork || savedNote,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) leave();
         },
@@ -1194,13 +1207,16 @@ class _ComposerState extends ConsumerState<Composer> {
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Glass(blur: false, child: Text(
                 '${t(context, 'Pond rules', 'قواعد البركة')}\n${ref.watch(storeProvider).ponds[pond]}',
                 style: const TextStyle(fontSize: 13)))),
-          CupertinoTextField(controller: input, onChanged: changed, maxLines: 5,
+          CupertinoTextField(controller: input, onChanged: changed, maxLines: 5, maxLength: 10000,
               placeholder: t(context, 'Write, select a word, pick an effect', 'اكتب ثم حدد كلمة واختر تأثيراً')),
           TextFieldTapRegion(child: Wrap(children: [
             for (final fx in Fx.values)
               CupertinoButton(padding: const EdgeInsets.all(8), onPressed: () => apply(fx), child: Text(fxName(context, fx))),
           ])),
-          Text('${spans.length}/5'),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text('${spans.length}/5'),
+            Text('${input.text.characters.length}/10000', style: const TextStyle(color: CupertinoColors.systemGrey)),
+          ]),
           const SizedBox(height: 12),
           Glass(child: FxText(input.text, spans)),
           if (image != null) PostImage(image!, alt: altFor(image!).text),
@@ -1212,7 +1228,6 @@ class _ComposerState extends ConsumerState<Composer> {
           for (final (i, n) in pictures.indexed) ...[
             CupertinoButton(
                 onPressed: () => setState(() {
-                      savedNote = false;
                       images = [...images];
                       if (n == image) {
                         image = images.isEmpty ? null : images.removeAt(0);
@@ -1228,7 +1243,7 @@ class _ComposerState extends ConsumerState<Composer> {
                     maxLength: 200,
                     placeholder: t(context, 'Describe photo ${i + 1} for screen readers', 'صف الصورة ${i + 1} لقارئ الشاشة'))),
           ],
-          CupertinoTextField(controller: linkInput, keyboardType: TextInputType.url,
+          CupertinoTextField(controller: linkInput, keyboardType: TextInputType.url, autocorrect: false, onChanged: (_) => setState(() {}),
               placeholder: t(context, 'Link (https://...)', 'رابط (https://...)')),
           const SizedBox(height: 8),
           CupertinoTextField(controller: pollInput, maxLines: 4,

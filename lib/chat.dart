@@ -201,6 +201,7 @@ class _RoomState extends ConsumerState<Room> {
   WebSocket? socket;
   String? typist;
   Timer? hide, retry;
+  var tries = 0; // failed connections in a row, to wait longer each time
   var lastSignal = DateTime(0);
   var sending = false;
   String? pinned, find; // find is null while the search box is closed
@@ -307,7 +308,10 @@ class _RoomState extends ConsumerState<Room> {
     socket = null;
     retry?.cancel();
     if (mounted) {
-      retry = Timer(const Duration(seconds: 3), () async {
+      // 3, 6, 12, 24, 48, then every minute: a dead network is not hammered.
+      final wait = Duration(seconds: tries < 5 ? 3 << tries : 60);
+      tries++;
+      retry = Timer(wait, () async {
         await connect();
         if (mounted && socket != null) load();
       });
@@ -358,7 +362,11 @@ class _RoomState extends ConsumerState<Room> {
 
   String clock(String? at) {
     final d = DateTime.tryParse(at ?? '')?.toLocal() ?? DateTime.now();
-    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final time = '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final now = DateTime.now();
+    if (d.year == now.year && d.month == now.month && d.day == now.day) return time;
+    // Older messages also say which day they are from.
+    return '${d.day}/${d.month}${d.year == now.year ? '' : '/${d.year}'} $time';
   }
 
   Future<void> connect() async {
@@ -371,6 +379,7 @@ class _RoomState extends ConsumerState<Room> {
         ws.close();
         return;
       }
+      tries = 0;
       socket = ws..listen(heard, onError: (_) {}, onDone: reconnect);
     } catch (e) {
       debugPrint('$e');
