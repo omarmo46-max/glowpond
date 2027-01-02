@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
-import 'smart.dart';
-import 'browse.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'bloop.dart';
@@ -10,12 +8,9 @@ import 'login.dart';
 import 'feed.dart';
 import 'info.dart';
 import 'models.dart';
-import 'ponds.dart';
-import 'profile.dart';
 import 'progress.dart';
 import 'session.dart';
 import 'theme.dart';
-import 'tools.dart' show Tools;
 
 class SignUp extends ConsumerStatefulWidget {
   const SignUp({super.key});

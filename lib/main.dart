@@ -22,7 +22,6 @@ import 'extras_pages.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'account.dart';
 import 'app_icon.dart';
 import 'accounts.dart';
 import 'gifts.dart';
