@@ -1,0 +1,121 @@
+# خريطة المشروع
+
+اتولدت من أول تعليق في كل ملف. حدّثها لما تضيف ملف.
+
+## التطبيق `lib/`
+
+- `account.dart` (229 سطر): SignUp, Profile, ForgotPassword — Two steps on one page: ask for a code by email, then set a new password.
+- `accounts.dart` (46 سطر): Accounts — Accounts signed in on this device.
+- `ads.dart` (101 سطر): AdSlot — The first ad for [placement] still under its per-run limit.
+- `api.dart` (567 سطر): ApiError, PostThumb, PostImage — Empty API_URL means demo mode with local data only.
+- `app_icon.dart` (97 سطر): AppIconPage — Only phones can change their launcher icon.
+- `app_lock.dart` (275 سطر): PinPad, AppLock, PinSetup — Changes whenever a code is set or removed, so the lock reloads it.
+- `avatar.dart` (274 سطر): Avatar, AvatarMaker — Option counts per slot. Must match AVATAR_LIMITS on the server.
+- `blocked.dart` (85 سطر): BlockedUsers — Blocks or unblocks, on the server too. Undone locally if the server says no.
+- `bloop.dart` (99 سطر): Bloop, BloopArt — The rendered mascot with a motion that fits its feeling.
+- `browse.dart` (319 سطر): TopPosts, ViewHistory, PostList, Explore — Posts newer than [hours], best first.
+- `chat.dart` (714 سطر): Chats, ChatPrivacy, Room, TypingBubbles — A message that is exactly one uploaded picture.
+- `chat_files.dart` (48 سطر): FileBubble — The stored name and the shown name of a file message, or null.
+- `circle.dart` (312 سطر): CircleSection — The Monday that starts the week of [d], as yyyy-mm-dd.
+- `community.dart` (252 سطر): SharedPost, ApprovalQueue, AccountSafety, PostBell — The quoted post inside a repost.
+- `confirm.dart` (54 سطر): دوال مساعدة — Asks the person to prove the account is theirs before a sensitive change:
+- `consent.dart` (55 سطر): ConsentGate — Asks a signed-in person to accept the current rules and privacy text once.
+- `contests.dart` (106 سطر): Contests
+- `decorate.dart` (109 سطر): دوال مساعدة — Lets the person place stickers on a photo. Returns the new image, or null if cancelled.
+- `device.dart` (180 سطر): DeepLinks, BiometricButton, PlaceBubble — Three decimals is about 100 metres.
+- `devices.dart` (103 سطر): Devices, Creator — Loads one answer from the server, with a retry when it fails.
+- `discover.dart` (231 سطر): DiscoverSection — Posts from the last [days] days, best first. Hidden scores count as neutral.
+- `draft.dart` (125 سطر): Draft, Drafts — Everything the composer holds, so a draft comes back exactly as it was.
+- `edit.dart` (58 سطر): EditText — Edits a post or comment. Effects on untouched words stay where they are.
+- `effects.dart` (156 سطر): FxText — Effects wrap a whole run of text, so Arabic letters stay joined.
+- `email.dart` (61 سطر): ChangeEmail — Changes the account email. The new one has to be verified again.
+- `errors.dart` (29 سطر): دوال مساعدة — Sends each distinct crash once, at most five per run. Signed-in people only.
+- `extras.dart` (96 سطر): Extras — Extra photos, link and poll of a post.
+- `extras_pages.dart` (114 سطر): Templates, Achievements, DesktopShortcuts — Ready-made starting points for a new post.
+- `feed.dart` (1409 سطر): Feed, PostCard, PostPage, Composer — Runs [call] after the screen already changed, and puts it back if the server says no.
+- `feedback.dart` (27 سطر): دوال مساعدة — Sends a complaint to the admins.
+- `fields.dart` (34 سطر): PasswordField — A password box with a button that shows or hides what is typed.
+- `for_you.dart` (27 سطر): ForYou — Fresh picks from the ponds you joined: not yours, not voted on yet.
+- `game.dart` (70 سطر): SlowLoader, FireflyHop — The usual loader; after 3 seconds it offers something to play while waiting.
+- `gift_flight.dart` (177 سطر): دوال مساعدة — Flies a gift from where it was picked to the gift counter under a post or a
+- `gift_fx.dart` (572 سطر): Swell — One scene per gift, drawn from what the gift is. Colors belong to the scene.
+- `gift_on.dart` (206 سطر): GiftChips — Gift counts of one post and its comments: {item id: {gift: count}}.
+- `gifts.dart` (315 سطر): GiftShelf, GiftArrivals, GiftsPage — A soft glow behind a gift, warmer for rarer ones.
+- `groups.dart` (116 سطر): Groups — The groups section of the chat list.
+- `info.dart` (59 سطر): InfoPage — Set with --dart-define=SUPPORT_EMAIL=you@example.com
+- `interests.dart` (72 سطر): Interests — Shown once after sign-in to people who have not joined any pond yet.
+- `invites.dart` (61 سطر): CoauthorInvites — Invites to private ponds and to co-author posts.
+- `library.dart` (199 سطر): SavedPage, AchievementsPage — Saved posts, searchable and readable offline from a copy on this device.
+- `linked.dart` (90 سطر): LinkedAccounts — Shows which providers can sign in to this account, to link or unlink them.
+- `links.dart` (15 سطر): LinkWarning — Shortened links hide where they lead.
+- `loading.dart` (97 سطر): Loop, LilyLoader, Splash — Repeats 0..1; freezes when motion is off.
+- `login.dart` (51 سطر): Account
+- `main.dart` (414 سطر): GlowpondApp, Shell, Gallery, Settings — Tab bar on phones, sidebar on wide windows.
+- `me.dart` (184 سطر): Inbox
+- `me_hub.dart` (135 سطر): MePage, ProfileSettings — «+»: choose the pond, then write.
+- `meme.dart` (92 سطر): دوال مساعدة — A meme from the app's own art with a line above and below. Null if cancelled.
+- `models.dart` (176 سطر): Span, Comment, Post, Store — Keeps effects in place while typing; drops the ones that were edited.
+- `moderation.dart` (104 سطر): Moderation — With a pond: its moderator tools. Without: your removed posts and appeals.
+- `more.dart` (137 سطر): Interests, FullVideo — Keeps the order but stops one pond from filling the screen: at most one in a row.
+- `motion.dart` (84 سطر): Appear, Press — Slides and fades a card in, only the first time [id] is shown.
+- `packs.dart` (59 سطر): دوال مساعدة — Public repository that holds the downloadable stickers.
+- `photo_edit.dart` (183 سطر): دوال مساعدة — Crop, rotate, filter, draw and write on a photo. Null if cancelled.
+- `pond_hub.dart` (203 سطر): PondHub — "2d 5h left", or empty once the moment has passed.
+- `pond_pages.dart` (126 سطر): PondMembers, PondSearch — Who is in a pond. The owner can also hand it over or close it here.
+- `ponds.dart` (238 سطر): Ponds, PondPage — Loads the pond's posts and says whether this person moderates it.
+- `prefs.dart` (67 سطر): دوال مساعدة — Brings back theme, motion, language and sound choices, then saves every change.
+- `profile.dart` (178 سطر): Banner3, UserPage — Animated backgrounds: fireflies, ripples, bubbles, aurora.
+- `progress.dart` (116 سطر): Ripple, Progress — The level's name in the app's language.
+- `ranking.dart` (115 سطر): BadgeChip — One label per post. Every rule has a time limit, so no post keeps a label for ever.
+- `rewards.dart` (17 سطر): دوال مساعدة — Stickers that open after a run of days: sticker name to days needed.
+- `saved.dart` (103 سطر): SavedMessages, SavedRow — Adds one message on top. False when the list could not be read or written,
+- `scenes.dart` (72 سطر): BloopScene — Bloop acting out what went wrong.
+- `search_page.dart` (263 سطر): Search
+- `session.dart` (161 سطر): ChangePassword, VerifyEmail — Confirms it is the owner, pauses the account, then signs out.
+- `share.dart` (76 سطر): دوال مساعدة — Every way of sharing a post, in one sheet.
+- `sheet.dart` (47 سطر): دوال مساعدة — A bottom sheet with a title, a close button and one icon row per choice.
+- `shell_ui.dart` (104 سطر): FloatingTabs — Tabs with a floating, frosted pill bar. Each tab keeps its own navigation stack.
+- `smart.dart` (72 سطر): دوال مساعدة — One inbox line per kind, naming the latest people. Input is newest first.
+- `social.dart` (351 سطر): Alerts, ModQueue, HiddenPosts
+- `sounds.dart` (19 سطر): دوال مساعدة — Off by default.
+- `sticker_store.dart` (53 سطر): StickerStore — Free packs of the app's own stickers.
+- `stickers.dart` (138 سطر): Sticker — Original Ribbo art, generated by tool/make_assets.py.
+- `style.dart` (99 سطر): NameTag, Framed, StylePicker — Glow needed per name effect. Must match NAME_FX on the server.
+- `suggested.dart` (114 سطر): SuggestedPonds — Kept while the app runs, so scrolling the feed does not ask again.
+- `theme.dart` (108 سطر): Haptics, Glass — Vibration that the person can switch off in settings.
+- `tools.dart` (221 سطر): Tools — Hashtags in any language, most used first.
+- `topics.dart` (63 سطر): Topics — Separate threads inside one group.
+- `two_factor.dart` (131 سطر): TwoFactorPage
+- `video.dart` (100 سطر): PostVideo — A post's clip. Nothing downloads until the person taps play.
+- `weekly.dart` (67 سطر): WeekPage — The last seven days: what you did, and the busiest posts in your ponds.
+- `welcome.dart` (238 سطر): Welcome, Celebrate — Signs in with a provider token and asks for the two-step code when the account has one.
+- `words.dart` (82 سطر): MutedWords — Days in a row ending today, from stored yyyy-mm-dd strings.
+
+## السيرفر `server/src/`
+
+- `account.ts` (159 سطر): AccountApi — * Deletes accounts whose 14-day grace period has ended. A pond they own passes to
+- `admin.ts` (253 سطر): Admin, AdminApi, ErrorApi, PublicAdminApi — What each staff role may open. Owners also manage roles.
+- `api.ts` (623 سطر): AuthApi, ContentApi
+- `bots.ts` (10 سطر): BotsApi — Automated accounts, listed by username in BOT_USERNAMES (comma separated).
+- `chat.ts` (285 سطر): Live, ChatApi — Pushes "this room changed" to the sockets of allowed users only.
+- `coauthor.ts` (55 سطر): CoauthorApi
+- `confirm.ts` (21 سطر): دوال مساعدة — * Proves the person holds the account before a sensitive change: the password,
+- `contests.ts` (46 سطر): ContestApi
+- `core.ts` (298 سطر): Db, Auth — A token is valid only while its user exists and has not ended their sessions since.
+- `devices.ts` (57 سطر): DevicesApi
+- `gifts.ts` (119 سطر): GiftApi — System gifts only. id, emoji, Glow needed. Glow is never spent.
+- `groups.ts` (98 سطر): GroupApi
+- `linked.ts` (52 سطر): LinkedApi
+- `mail.ts` (11 سطر): دوال مساعدة — Sends through SMTP_URL. Without it the message is printed, for local development only.
+- `main.ts` (61 سطر): App
+- `me.ts` (100 سطر): MeApi
+- `media.ts` (133 سطر): MediaApi — Copies a file back to the local cache when this server does not have it.
+- `mod.ts` (109 سطر): ModApi
+- `ponds.ts` (255 سطر): PondApi
+- `providers.ts` (33 سطر): دوال مساعدة — Checks Apple's signature against Apple's public keys.
+- `safety.ts` (51 سطر): ConsentApi — Raise this when the terms or privacy text changes: everyone is asked again.
+- `search.ts` (34 سطر): SearchApi — Public search. Postgres is enough at this size; Meilisearch can replace it behind the same route.
+- `totp.ts` (112 سطر): TotpApi — The matching 30s step, allowing one step of clock drift and never one already used.
+- `users.ts` (107 سطر): UsersApi — A block in either direction hides details; otherwise the owner's choice decides.
+
+إضافة: `lib/comment_extras.dart` — عمر التعليق وتنبيه الرد المتعصب.

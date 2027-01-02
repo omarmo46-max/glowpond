@@ -471,6 +471,7 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..link = p['link']
             ..flair = p['flair']
             ..commentMode = p['commentMode']
+            ..best = p['bestCommentId']
             ..locked = p['locked'] == true
             ..pinned = p['pinned'] == true
             ..avatar = List<int>.from(p['author']['avatar'])

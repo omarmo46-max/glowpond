@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'sheet.dart';
 import 'gifts.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
@@ -90,6 +92,22 @@ class _UserPageState extends ConsumerState<UserPage> {
     });
   }
 
+  /// Less common actions live behind the three dots, away from Follow and Message.
+  Future<void> more(Store s, String name) async {
+    final pick = await pickSheet(context, name, [
+      ('copy', CupertinoIcons.doc_on_doc, t(context, 'Copy username', 'نسخ اسم المستخدم')),
+      ('block', CupertinoIcons.person_badge_minus, t(context, 'Block', 'حظر')),
+    ], danger: const {'block'});
+    if (!mounted) return;
+    if (pick == 'copy') await Clipboard.setData(ClipboardData(text: name));
+    if (pick != 'block' || !mounted) return;
+                        final yes = await sure(context, t(context, 'Block $name?', 'حظر $name؟'), t(context, 'Block', 'حظر'),
+                            t(context, 'You will stop following each other.', 'ستُلغى المتابعة من الطرفين.'));
+                        if (!yes || !context.mounted) return;
+                        await setBlocked(context, s, name, true);
+                        if (context.mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(storeProvider);
@@ -100,7 +118,14 @@ class _UserPageState extends ConsumerState<UserPage> {
     final level = levels.lastWhere((l) => glow >= l.$1, orElse: () => levels.first);
     final avatar = own ? s.avatar : List<int>.from(info['avatar'] ?? (posts.isEmpty ? [] : posts.first.avatar));
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(name)),
+      navigationBar: CupertinoNavigationBar(
+          middle: Text(name),
+          trailing: online && s.user != null && !own
+              ? CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: () => more(s, name),
+                  child: Icon(CupertinoIcons.ellipsis_circle, semanticLabel: t(context, 'More', 'المزيد')))
+              : null),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         ClipRRect(
             borderRadius: BorderRadius.circular(22),
@@ -161,15 +186,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                             if (!context.mounted) return;
                             await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => Room('dm:${r['id']}', name, null)));
                           })),
-                  CupertinoButton(
-                      child: Text(t(context, 'Block', 'حظر')),
-                      onPressed: () async {
-                        final yes = await sure(context, t(context, 'Block $name?', 'حظر $name؟'), t(context, 'Block', 'حظر'),
-                            t(context, 'You will stop following each other.', 'ستُلغى المتابعة من الطرفين.'));
-                        if (!yes || !context.mounted) return;
-                        await setBlocked(context, s, name, true);
-                        if (context.mounted) Navigator.pop(context);
-                      }),
+
                 ]),
         for (final p in posts) PostCard(p, key: ObjectKey(p)),
       ])),

@@ -1,7 +1,7 @@
 import { flood } from './safety';
 import { createHash } from 'crypto';
 import { prove, Proof, Provider } from './providers';
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
 import { randomBytes, randomInt } from 'crypto';
@@ -212,6 +212,7 @@ export class ContentApi {
 
   @Post('ponds/:pond/join') @UseGuards(Auth)
   async join(@Req() r: any, @Param('pond') pondId: string) {
+    if (pondId === PROFILE) throw new ForbiddenException('Not a community');
     if (!(await this.db.pond.findUnique({ where: { name: pondId } }))) throw new NotFoundException();
     const already = await this.member(r.userId, pondId);
     if (!already && (await this.db.pond.findUnique({ where: { name: pondId } }))?.private)
@@ -453,6 +454,10 @@ export class ContentApi {
     if (parent) await this.notBlocked(r.userId, parent.authorId);
     const text = str(b.text, 5000, sticker(b.sticker) || videoName(b.video) || imageName(b.image) ? 0 : 1);
     await this.check(p.pondId, text);
+    // A calm pond slows one person down while a thread is heated. Moderators are not held back.
+    if ((await this.db.pond.findUnique({ where: { name: p.pondId } }))?.calm && (await this.member(r.userId, p.pondId))?.role === 'MEMBER'
+      && (await this.db.comment.count({ where: { postId, authorId: r.userId, createdAt: { gt: new Date(Date.now() - 60000) } } })))
+      throw new HttpException('This pond is calm: one comment a minute', 429);
     const created = await this.db.comment.create({ data: { postId, parentId, authorId: r.userId, text, sticker: sticker(b.sticker), video: videoName(b.video), image: imageName(b.image), effects: effects(b.effects, text.length, 2) } });
     // Notify only after the comment exists.
     const replied = parent?.authorId ?? p.authorId;
@@ -489,8 +494,11 @@ export class ContentApi {
     await this.member(r.userId, p.pondId);
     const text = str(b.text, 10000);
     await this.check(p.pondId, text);
-    await this.db.post.update({ where: { id }, data: { text, effects: effects(b.effects, text.length), editedAt: new Date() } });
-    return { ok: true };
+    // In an approval pond a member's changed words go back to the moderators.
+    const held = text !== p.text && p.removed === null && !!(await this.db.pond.findUnique({ where: { name: p.pondId } }))?.approval
+      && (await this.member(r.userId, p.pondId))?.role === 'MEMBER';
+    await this.db.post.update({ where: { id }, data: { text, effects: effects(b.effects, text.length), editedAt: new Date(), ...(held ? { removed: PENDING, announceLater: false } : {}) } });
+    return { ok: true, held };
   }
 
   @Post('comments/:id/edit') @UseGuards(Auth)
@@ -507,6 +515,17 @@ export class ContentApi {
   }
 
   /** The author or a moderator picks how the comments are shown. */
+  /** The author marks the one reply worth reading first, or clears the mark. */
+  @Post('posts/:id/best') @UseGuards(Auth)
+  async best(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.post(id, r.userId);
+    if (p.authorId !== r.userId) throw new ForbiddenException();
+    const commentId = b.commentId ? String(b.commentId) : null;
+    if (commentId && !(await this.db.comment.findFirst({ where: { id: commentId, postId: id, deleted: false } }))) throw new BadRequestException('No such comment');
+    await this.db.post.update({ where: { id }, data: { bestCommentId: commentId } });
+    return { ok: true };
+  }
+
   @Post('posts/:id/mode') @UseGuards(Auth)
   async commentMode(@Req() r: any, @Param('id') id: string, @Body() b: any) {
     const p = await this.post(id, r.userId);
@@ -583,6 +602,7 @@ export class ContentApi {
       await this.db.modAction.create({ data: { modId: r.userId, postId: c.postId, reason: 'Comment removed' } });
     }
     await this.db.comment.update({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null, image: null, video: null } });
+    await this.db.post.updateMany({ where: { bestCommentId: id }, data: { bestCommentId: null } });
     return { ok: true };
   }
 

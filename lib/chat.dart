@@ -80,6 +80,7 @@ class _ChatsState extends ConsumerState<Chats> {
                     prefix: const Padding(padding: EdgeInsetsDirectional.only(start: 12), child: Icon(CupertinoIcons.person_add)),
                     placeholder: t(context, 'Message a username', 'راسل اسم مستخدم'),
                     onSubmitted: (v) => sync(context, () async {
+                      if (v.trim().isEmpty) return;
                       final r = await api('dms/${Uri.encodeComponent(v.trim())}', {});
                       name.clear();
                       if (mounted) open('dm:${r['id']}', v.trim());
@@ -101,6 +102,11 @@ class _ChatsState extends ConsumerState<Chats> {
                       onTap: () => Navigator.of(context, rootNavigator: true)
                           .push(CupertinoPageRoute<void>(builder: (_) => const ChatPrivacy()))),
               ]),
+              if (online && dms.isEmpty)
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 8, 32, 8),
+                    child: Text(t(context, 'No conversations yet. Type a username above to start one.', 'لا توجد محادثات بعد. اكتب اسم مستخدم بالأعلى لتبدأ.'),
+                        textAlign: TextAlign.center, style: const TextStyle(color: CupertinoColors.systemGrey))),
               if (dms.isNotEmpty)
                 CupertinoListSection.insetGrouped(header: Text(t(context, 'Direct messages', 'الرسائل الخاصة')), children: [
                   // Muted conversations move to the bottom.

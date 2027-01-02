@@ -57,12 +57,13 @@ export class ModApi {
     const reason = b.approve ? 'Post approved' : str(b.reason, 200);
     if (reason === PENDING) throw new BadRequestException('Bad reason');
     // A scheduled post keeps its time; others appear now.
-    const createdAt = p.createdAt > new Date() ? p.createdAt : new Date();
+    const edited = p.editedAt != null && p.createdAt <= new Date(); // an old post back from review keeps its place
+    const createdAt = edited || p.createdAt > new Date() ? p.createdAt : new Date();
     // Only the first of two moderators deciding at once wins.
     const done = await this.db.post.updateMany({ where: { id, removed: PENDING }, data: b.approve ? { removed: null, createdAt, announceLater: createdAt > new Date() } : { removed: reason } });
     if (!done.count) throw new NotFoundException('Already decided');
     await this.db.modAction.create({ data: { modId: r.userId, postId: id, reason } });
-    if (b.approve && createdAt <= new Date()) await announce(this.db, p);
+    if (b.approve && !edited && createdAt <= new Date()) await announce(this.db, p);
     return { ok: true };
   }
 

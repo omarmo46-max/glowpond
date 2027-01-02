@@ -140,6 +140,12 @@ class _HubState extends State<PondHub> {
                   button(t(context, 'Edit FAQ', 'تعديل الأسئلة الشائعة'), () => edit('faq', 'FAQ', i['faq'])),
                   button('${t(context, 'Minimum Glow to post', 'أقل توهج للنشر')}: ${i['minGlow']}',
                       () => edit('minGlow', t(context, 'Minimum Glow', 'أقل توهج'), '${i['minGlow']}')),
+                ]),
+              // Who gets in and who may speak, kept apart from content tools.
+              if (i['staff'] == true)
+                section(t(context, 'Access and members', 'الدخول والأعضاء'), [
+                  button(i['calm'] == true ? t(context, 'Calm mode: on', 'الوضع الهادئ: مفعّل') : t(context, 'Calm mode: off', 'الوضع الهادئ: متوقف'),
+                      () => save({'calm': i['calm'] != true})),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
                   button(t(context, 'Invite someone', 'ادعُ شخصاً'), () async {
                     final name = await _ask(context, t(context, 'Username', 'اسم المستخدم'), '', 20);

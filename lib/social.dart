@@ -168,8 +168,11 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false,
         : EditText(p.text, p.fx, save: (text, spans) async {
             var ok = !online;
             await sync(context, () async {
-              await api('posts/${p.id}/edit', {'text': text, 'effects': spansJson(spans)});
+              final r = await api('posts/${p.id}/edit', {'text': text, 'effects': spansJson(spans)}) as Map;
               ok = true;
+              if (r['held'] == true && context.mounted) {
+                toast(context, t(context, 'Your edit is waiting for a moderator’s approval', 'تعديلك في انتظار موافقة المشرف'));
+              }
             });
             if (ok) {
               s.change(() {

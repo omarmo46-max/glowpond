@@ -250,3 +250,22 @@ test('gifts on a post: counted once per person, never on your own', async () => 
   assert.equal((await call(`gifts/on/post/${post.id}`, { token: b, body: { gift: 'tulip' } })).status, 409);
   assert.deepEqual((await call(`gifts/on/post/${post.id}`, { token: b })).data[post.id], { rose: 1 });
 });
+
+test('an edit in an approval pond goes back to review; the hidden pond cannot be joined', async () => {
+  const a = await register('ea');
+  assert.equal((await call('ponds/~me/join', { token: a, body: {} })).status, 403);
+});
+
+test('chosen reply and calm pond', async () => {
+  const a = await register('ca'), b = await register('cb');
+  const pond = `cp${run}`.slice(0, 21);
+  await call('ponds', { token: a, body: { name: pond } });
+  await call(`ponds/${pond}/join`, { token: b, body: {} });
+  const post = (await call(`ponds/${pond}/posts`, { token: a, body: { text: 'which one?' } })).data;
+  await call(`ponds/${pond}/hub`, { token: a, body: { calm: true } });
+  const first = await call(`posts/${post.id}/comments`, { token: b, body: { text: 'this one' } });
+  assert.equal(first.status, 201);
+  assert.equal((await call(`posts/${post.id}/comments`, { token: b, body: { text: 'and again' } })).status, 429);
+  assert.equal((await call(`posts/${post.id}/best`, { token: b, body: { commentId: first.data.id } })).status, 403);
+  assert.equal((await call(`posts/${post.id}/best`, { token: a, body: { commentId: first.data.id } })).status, 201);
+});

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
 import 'api.dart';
 import 'blocked.dart';
+import 'comment_extras.dart';
 import 'bloop.dart';
 import 'decorate.dart';
 import 'draft.dart';
@@ -319,6 +320,9 @@ class PostCard extends ConsumerWidget {
                 padding: EdgeInsets.zero,
                 onPressed: () => _open(context, SeriesPage(post.author, post.series)),
                 child: Text('📚 ${post.series}')),
+          if (!full && post.best != null)
+            Text('★ ${t(context, 'Has a chosen reply', 'فيه زبدة')}',
+                style: const TextStyle(color: yellow, fontSize: 12, fontWeight: FontWeight.w800)),
           DefaultTextStyle.merge(
               maxLines: full ? null : 4,
               overflow: full ? null : TextOverflow.ellipsis,
@@ -468,6 +472,27 @@ class _PostPageState extends ConsumerState<PostPage> {
   final scroll = ScrollController();
   final topKeys = <Comment, GlobalKey>{};
 
+  /// When this person last opened the post; null on the first visit.
+  DateTime? lastVisit;
+
+  Future<void> markVisit() async {
+    final user = ref.read(storeProvider).user, id = widget.post.id;
+    if (user == null || id == null) return;
+    final key = 'visit_${user}_$id';
+    try {
+      final before = DateTime.tryParse(await _vault.read(key: key) ?? '');
+      await _vault.write(key: key, value: DateTime.now().toIso8601String());
+      if (mounted) setState(() => lastVisit = before);
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+
+  bool isNew(Comment c) =>
+      !c.deleted && lastVisit != null && c.at.isAfter(lastVisit!) && c.author != ref.read(storeProvider).user;
+
+  int newCount(List<Comment> list) => list.fold(0, (n, c) => n + (isNew(c) ? 1 : 0) + newCount(c.replies));
+
   /// Scrolls to the next top-level comment below the current position.
   void nextComment() {
     final offsets = <double>[];
@@ -538,6 +563,14 @@ class _PostPageState extends ConsumerState<PostPage> {
       _open(context, const SignUp());
       return;
     }
+    // A breath before a heated reply; the person still decides.
+    if (soundsHeated(text)) {
+      busy = true;
+      final send = await sure(context, t(context, 'Send it like this?', 'ترسله كده؟'), t(context, 'Send', 'إرسال'),
+          t(context, 'It reads as shouting. You can cancel and soften it.', 'شكله فيه عصبية. تقدر تلغي وتهدّيه.'));
+      busy = false;
+      if (!send || !mounted) return;
+    }
     if (online) {
       busy = true;
       final ok = await send(text, null, spans);
@@ -583,6 +616,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   @override
   void initState() {
     super.initState();
+    markVisit();
     restoreDraft();
     final id = widget.post.id;
     if (id != null) {
@@ -642,46 +676,77 @@ class _PostPageState extends ConsumerState<PostPage> {
     if (mounted) setState(() {});
   }
 
+  Comment? findComment(List<Comment> list, String id) {
+    for (final c in list) {
+      if (c.id == id) return c;
+      final inside = findComment(c.replies, id);
+      if (inside != null) return inside;
+    }
+    return null;
+  }
+
+  void jumpTo(Comment c) {
+    final target = topKeys[c]?.currentContext;
+    if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 300));
+  }
+
+  /// The chosen reply on top, then shortcuts to the strongest and the most argued one.
+  List<Widget> highlights() {
+    final post = widget.post, all = post.comments.where((c) => !c.deleted && !ref.read(storeProvider).blocked.contains(c.author)).toList();
+    final best = post.best == null ? null : findComment(post.comments, post.best!);
+    double argued(Comment c) => c.replies.length / (c.total.abs() + 1);
+    return [
+      if (best != null && !best.deleted && !ref.read(storeProvider).blocked.contains(best.author))
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: yellow.withValues(alpha: .14), borderRadius: BorderRadius.circular(16), border: Border.all(color: yellow)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('★ ${t(context, 'Chosen reply', 'الزبدة')} · ${best.author}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(best.text, maxLines: 4, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+      if (!contest && all.length >= 4)
+        Wrap(spacing: 8, children: [
+          CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => jumpTo(all.reduce((a, b) => b.total > a.total ? b : a)),
+              child: Text(t(context, 'Strongest reply', 'أقوى رد'))),
+          if (all.any((c) => c.replies.length >= 2))
+            CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: () => jumpTo(all.reduce((a, b) => argued(b) > argued(a) ? b : a)),
+                child: Text(t(context, 'Most argued', 'أكثر رد عليه نقاش'))),
+        ]),
+    ];
+  }
+
   Future<void> menu(Comment c) async {
     final s = ref.read(storeProvider);
     final own = s.user != null && c.author == s.user;
     Haptics.mediumImpact();
-    final pick = await showCupertinoModalPopup<String>(
-        context: context,
-        builder: (m) => CupertinoActionSheet(
-              actions: [
-                CupertinoActionSheetAction(
-                    onPressed: () => Navigator.pop(m, 'reply'), child: Text(t(m, 'Reply', 'رد'))),
-                CupertinoActionSheetAction(
-                    onPressed: () => Navigator.pop(m, 'quote'), child: Text(t(m, 'Quote', 'اقتباس'))),
-                CupertinoActionSheetAction(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: c.text));
-                      Navigator.pop(m);
-                    },
-                    child: Text(t(m, 'Copy text', 'نسخ النص'))),
-                if (own && (c.id != null || !online))
-                  CupertinoActionSheetAction(
-                      onPressed: () => Navigator.pop(m, 'edit'),
-                      child: Text(t(m, 'Edit comment', 'تعديل التعليق'))),
-                if (own)
-                  CupertinoActionSheetAction(
-                      isDestructiveAction: true,
-                      onPressed: () => Navigator.pop(m, 'delete'),
-                      child: Text(t(m, 'Delete comment', 'حذف التعليق'))),
-                if (!own && s.user != null && c.id != null && online)
-                  CupertinoActionSheetAction(
-                      onPressed: () => Navigator.pop(m, 'gift'), child: Text(t(m, 'Send a gift', 'إرسال هدية'))),
-                if (!own && s.user != null && c.id != null)
-                  CupertinoActionSheetAction(
-                      isDestructiveAction: true,
-                      onPressed: () => Navigator.pop(m, 'report'),
-                      child: Text(t(m, 'Report comment', 'الإبلاغ عن التعليق'))),
-              ],
-              cancelButton: CupertinoActionSheetAction(
-                  onPressed: () => Navigator.pop(m), child: Text(t(m, 'Cancel', 'إلغاء'))),
-            ));
+    final mine = own && (c.id != null || !online), other = !own && s.user != null && c.id != null;
+    // Same sheet as the post menu: everyday actions first, the red ones last.
+    final pick = await pickSheet(context, c.author, [
+      if (online && s.user != null && widget.post.author == s.user && c.id != null && widget.post.id != null)
+        ('best', widget.post.best == c.id ? CupertinoIcons.star_slash : CupertinoIcons.star,
+            widget.post.best == c.id ? t(context, 'Remove chosen reply', 'إلغاء الزبدة') : t(context, 'Choose as best reply', 'اختاره زبدة الردود')),
+      ('reply', CupertinoIcons.reply, t(context, 'Reply', 'رد')),
+      ('quote', CupertinoIcons.text_quote, t(context, 'Quote', 'اقتباس')),
+      ('copy', CupertinoIcons.doc_on_doc, t(context, 'Copy text', 'نسخ النص')),
+      if (other && online) ('gift', CupertinoIcons.gift, t(context, 'Send a gift', 'إرسال هدية')),
+      if (mine) ('edit', CupertinoIcons.pencil, t(context, 'Edit comment', 'تعديل التعليق')),
+      if (other) ('report', CupertinoIcons.flag, t(context, 'Report comment', 'الإبلاغ عن التعليق')),
+      if (own) ('delete', CupertinoIcons.trash, t(context, 'Delete comment', 'حذف التعليق')),
+    ], danger: const {'report', 'delete'});
     if (!mounted || pick == null) return;
+    if (pick == 'copy') {
+      await Clipboard.setData(ClipboardData(text: c.text));
+      return;
+    }
     if (pick == 'quote') {
       final line = c.text.replaceAll('\n', ' ').characters;
       final quote = '«${line.take(80)}${line.length > 80 ? '…' : ''}» ';
@@ -691,6 +756,14 @@ class _PostPageState extends ConsumerState<PostPage> {
       return;
     }
     if (pick == 'reply') setState(() => replyTo = c);
+    if (pick == 'best') {
+      final next = widget.post.best == c.id ? null : c.id;
+      await sync(context, () async {
+        await api('posts/${widget.post.id}/best', {'commentId': next});
+        s.change(() => widget.post.best = next);
+      });
+      return;
+    }
     if (pick == 'gift' && widget.post.id != null) {
       await giveGift(context, ref, kind: 'comment', id: c.id!, postId: widget.post.id!);
       return;
@@ -779,13 +852,18 @@ class _PostPageState extends ConsumerState<PostPage> {
                 Builder(builder: (_) {
                   final s = ref.read(storeProvider);
                   final own = c.author == s.user;
-                  return Row(mainAxisSize: MainAxisSize.min, children: [
+                  return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                     if (!ref.read(readingProvider)) ...[
                       Framed(own ? s.frame : c.frame,
                           child: Avatar(own ? s.avatar : c.avatar, size: 24, photo: own ? s.photo : c.photo, name: c.author)),
                       const SizedBox(width: 6),
                     ],
                     NameTag(c.author, own ? s.nameFx : c.nameFx),
+                    Text(' · ${shortAge(c.at, DateTime.now(), arabic: t(context, 'en', 'ar') == 'ar')}',
+                        style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+                    if (isNew(c))
+                      Text('  ${t(context, 'NEW', 'جديد')}',
+                          style: const TextStyle(color: pink, fontSize: 12, fontWeight: FontWeight.w800)),
                     if (c.isMod && !c.deleted)
                       Text('  ${t(context, 'MOD', 'مشرف')}',
                           style: const TextStyle(color: teal, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -857,6 +935,11 @@ class _PostPageState extends ConsumerState<PostPage> {
                   padding: const EdgeInsets.all(8),
                   child: Text(t(context, 'Contest mode: random order, scores hidden.', 'وضع المسابقة: ترتيب عشوائي والنقاط مخفية.'),
                       textAlign: TextAlign.center)),
+            ...highlights(),
+            if (newCount(widget.post.comments) > 0)
+              Text(t(context, 'New since your last visit: ${newCount(widget.post.comments)}',
+                      'جديد من آخر زيارة: ${newCount(widget.post.comments)}'),
+                  style: const TextStyle(color: pink, fontWeight: FontWeight.w700)),
             if (!contest)
               Align(
                   alignment: AlignmentDirectional.centerStart,

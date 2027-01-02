@@ -76,6 +76,7 @@ model User {
   profileView  String    @default("all") // who sees profile details: all, following, none
 }
 model Pond {
+  calm Boolean @default(false) // one comment a minute per person per post
   name    String       @id
   rules   String       @default("")
   closed  Boolean      @default(false)
@@ -109,6 +110,7 @@ model Membership {
   @@id([userId, pondId])
 }
 model Post {
+  bestCommentId String? // the reply the author chose
   contentGifts ContentGift[]
   announceLater Boolean @default(false)
   id        String    @id @default(cuid())

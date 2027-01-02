@@ -125,13 +125,14 @@ export class PondApi {
     const mayPost = !pond.restricted || (!!me && !me.banned && (staff || me.approved));
     const asked = !mayPost && !!(await this.db.postRequest.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: name } } }));
     const requests = staff ? (await this.db.postRequest.findMany({ where: { pondId: name }, orderBy: { createdAt: 'asc' }, take: 50, include: { user: { select: { username: true } } } })).map((x) => x.user.username) : [];
-    return { private: pond.private, restricted: pond.restricted, mayPost, asked, requests, hideScoreHours: pond.hideScoreHours, minAge: pond.minAge, faq: pond.faq, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
+    return { private: pond.private, restricted: pond.restricted, mayPost, asked, requests, hideScoreHours: pond.hideScoreHours, minAge: pond.minAge, faq: pond.faq, calm: pond.calm, minGlow: pond.minGlow, eventTitle: pond.eventTitle, eventAt: pond.eventAt, top, staff, modNotes: staff ? pond.modNotes : '' };
   }
 
   @Post('ponds/:pond/hub') @UseGuards(Auth)
   async saveHub(@Req() r: any, @Param('pond') name: string, @Body() b: any) {
     await this.staff(r.userId, name);
-    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null; hideScoreHours?: number; minAge?: number; restricted?: boolean; private?: boolean } = {};
+    const data: { faq?: string; modNotes?: string; minGlow?: number; eventTitle?: string; eventAt?: Date | null; hideScoreHours?: number; minAge?: number; restricted?: boolean; private?: boolean; calm?: boolean } = {};
+    if (typeof b.calm === 'boolean') data.calm = b.calm;
     if (typeof b.restricted === 'boolean') data.restricted = b.restricted;
     if (typeof b.private === 'boolean') {
       if ((await this.staff(r.userId, name)) !== 'OWNER') throw new ForbiddenException('Owner only');

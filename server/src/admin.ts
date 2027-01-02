@@ -201,6 +201,7 @@ export class AdminApi {
       await this.db.report.deleteMany({ where: { postId: id } });
     } else if (b.type === 'comment') {
       if (remove) await this.db.comment.updateMany({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null, image: null, video: null } });
+      await this.db.post.updateMany({ where: { bestCommentId: id }, data: { bestCommentId: null } });
       await this.db.commentReport.deleteMany({ where: { commentId: id } });
     } else {
       if (remove) await this.db.message.deleteMany({ where: { id } });
