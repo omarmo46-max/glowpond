@@ -30,9 +30,27 @@ class _StoreState extends State<StickerStore> {
   Widget build(BuildContext context) => CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Sticker store', 'متجر الملصقات'))),
         child: SafeArea(child: ListView(children: [
+          if (!packs.values.every((p) => p.every(installed)))
+            CupertinoButton(
+                onPressed: progress.isEmpty
+                    ? () async {
+                        for (final id in packs.keys) {
+                          if (mounted && !packs[id]!.every(installed)) await get(id);
+                        }
+                      }
+                    : null,
+                child: Text(t(context, 'Download all', 'تنزيل الكل'))),
           for (final e in packs.entries)
             CupertinoListSection.insetGrouped(
-                header: Text('${e.key == 'bloop' ? 'Bloop' : t(context, 'Frog', 'الضفدع')} · ${e.value.length} · ${t(context, 'Free', 'مجاني')}'),
+                header: Text('${switch (e.key) {
+                  'bloop' => 'Bloop',
+                  'frog' => t(context, 'Frog', 'الضفدع'),
+                  'cat' => t(context, 'Cats', 'قطط'),
+                  'ghost' => t(context, 'Ghosts', 'أشباح'),
+                  'food' => t(context, 'Food', 'أكل'),
+                  'game' => t(context, 'Games', 'ألعاب'),
+                  _ => t(context, 'Fun', 'متنوع'),
+                }} · ${e.value.length} · ${t(context, 'Free', 'مجاني')}'),
                 children: [
                   Padding(
                       padding: const EdgeInsets.all(12),
