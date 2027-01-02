@@ -23,7 +23,7 @@ Widget _art(String id, double size) => Image.asset('assets/art/gifts/$id.webp',
     width: size, height: size, semanticLabel: _names[id]?.$1, errorBuilder: (c, e, s) => Text('🎁', style: TextStyle(fontSize: size * .6)));
 
 /// A soft glow behind a gift, warmer for rarer ones.
-Widget _plate(int need, Widget child) {
+Widget giftPlate(int need, Widget child) {
   final color = need >= 1000 ? const Color(0xFFFFC53D) : need >= 200 ? pink : need >= 50 ? violet : teal;
   return Container(
       padding: const EdgeInsets.all(6),
@@ -34,7 +34,7 @@ Widget _plate(int need, Widget child) {
       child: child);
 }
 
-String _label(BuildContext c, String id) => t(c, _names[id]?.$1 ?? id, _names[id]?.$2 ?? id);
+String giftName(BuildContext c, String id) => t(c, _names[id]?.$1 ?? id, _names[id]?.$2 ?? id);
 
 /// A gentle float for gifts on display. Still when the system asks for less motion.
 class _Float extends StatefulWidget {
@@ -201,7 +201,7 @@ class _Arrival extends StatelessWidget {
                     child: Transform.scale(scale: .4 + .6 * Curves.easeOutBack.transform(v.clamp(0.0, 1.0)), child: child))),
             child: _Float(phase: 0, child: _art(g['gift'], 130))),
         const SizedBox(height: 8),
-        Text(_label(context, g['gift'])),
+        Text(giftName(context, g['gift'])),
         if (gifts.length > 1) Text(t(context, 'and more in your gifts', 'وهناك هدايا أخرى في صفحة هداياك')),
       ]),
       actions: [
@@ -248,7 +248,7 @@ class _GiftsPageState extends State<GiftsPage> {
     final yes = await showCupertinoDialog<bool>(
         context: context,
         builder: (d) => CupertinoAlertDialog(
-              title: Text('${_label(d, id)} ← ${widget.name}'),
+              title: Text('${giftName(d, id)} ← ${widget.name}'),
               content: _art(id, 110),
               actions: [
                 CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
@@ -293,7 +293,7 @@ class _GiftsPageState extends State<GiftsPage> {
                           padding: const EdgeInsets.all(4),
                           onPressed: !sending || g['locked'] || busy ? null : () => send(g['id']),
                           child: Column(children: [
-                            Opacity(opacity: sending && g['locked'] ? .35 : 1, child: _plate(g['need'], _art(g['id'], 72))),
+                            Opacity(opacity: sending && g['locked'] ? .35 : 1, child: giftPlate(g['need'], _art(g['id'], 72))),
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
                                 sending && g['locked']
@@ -307,7 +307,7 @@ class _GiftsPageState extends State<GiftsPage> {
         if (!sending && recent.isNotEmpty)
           Padding(
               padding: const EdgeInsets.all(8),
-              child: Text(recent.take(3).map((r) => '${r['from']} · ${_label(context, r['gift'])}').join('\n'),
+              child: Text(recent.take(3).map((r) => '${r['from']} · ${giftName(context, r['gift'])}').join('\n'),
                   textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey))),
       ])),
     );
