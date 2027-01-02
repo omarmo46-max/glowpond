@@ -16,9 +16,9 @@ export class ContestApi {
         where: { id: { in: c.entries.map((e) => e.postId) }, removed: null, archivedAt: null, AND: [await readable(this.db, '')], author: { deleteAt: null, pausedAt: null } },
         include: { author: { select: { username: true } }, votes: { where: { createdAt: { lte: c.endsAt } }, select: { value: true } } },
       });
-      const entries = posts.map((p) => ({ author: p.author.username, pond: p.pondId, text: p.text.slice(0, 120), score: p.votes.reduce((s, v) => s + v.value, 0) }))
+      const entries = posts.map((p) => ({ id: p.id, author: p.author.username, pond: p.pondId, text: p.text.slice(0, 120), score: p.votes.reduce((s, v) => s + v.value, 0) }))
         .sort((a, b) => b.score - a.score).slice(0, 20);
-      return { id: c.id, title: c.title, endsAt: c.endsAt, open: c.endsAt > new Date(), entered: c.entries.some((e) => e.userId === r.userId), entries };
+      return { id: c.id, title: c.title, since: c.createdAt, endsAt: c.endsAt, open: c.endsAt > new Date(), entered: c.entries.some((e) => e.userId === r.userId), entries };
     }));
   }
 

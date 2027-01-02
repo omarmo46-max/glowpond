@@ -45,6 +45,16 @@ export class GroupApi {
     return { id: g.id };
   }
 
+  /** Any member can rename the group, as any member can add people. */
+  @Post(':id/rename')
+  async rename(@Req() r: any, @Param('id') groupId: string, @Body() b: any) {
+    await this.member(r.userId, groupId);
+    const name = str(b.name, 40).trim();
+    if (!name) throw new BadRequestException('Name the group');
+    await this.db.chatGroup.update({ where: { id: groupId }, data: { name } });
+    return { ok: true };
+  }
+
   @Post(':id/add')
   async add(@Req() r: any, @Param('id') groupId: string, @Body() b: any) {
     if (!(await this.db.chatMember.findUnique({ where: { groupId_userId: { groupId, userId: r.userId } } }))) throw new NotFoundException();

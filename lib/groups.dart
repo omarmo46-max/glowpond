@@ -59,6 +59,7 @@ class _GroupsState extends State<Groups> {
               title: Text((g['members'] as List).join(' · ')),
               actions: [
                 CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'topics'), child: Text(t(c, 'Topics', 'المواضيع'))),
+                CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'rename'), child: Text(t(c, 'Rename group', 'تغيير اسم المجموعة'))),
                 CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, 'add'), child: Text(t(c, 'Add someone', 'أضف شخصاً'))),
                 CupertinoActionSheetAction(
                     isDestructiveAction: true, onPressed: () => Navigator.pop(c, 'leave'), child: Text(t(c, 'Leave group', 'مغادرة المجموعة'))),
@@ -73,6 +74,15 @@ class _GroupsState extends State<Groups> {
     }
     if (pick == 'leave' &&
         (!await sure(context, t(context, 'Leave ${g['name']}?', 'تغادر ${g['name']}؟'), t(context, 'Leave', 'مغادرة')) || !mounted)) {
+      return;
+    }
+    if (pick == 'rename') {
+      final name = await _prompt(context, t(context, 'Group name', 'اسم المجموعة'));
+      if (name == null || name.isEmpty || !mounted) return;
+      await sync(context, () async {
+        await api('groups/${g['id']}/rename', {'name': name});
+        await load();
+      });
       return;
     }
     String? who;

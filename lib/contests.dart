@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
+import 'feed.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'theme.dart';
@@ -30,9 +31,21 @@ class _ContestsState extends ConsumerState<Contests> {
   }
 
 
+  /// Opens an entry, so people can read it before voting.
+  Future<void> open(String id) => sync(context, () async {
+        final post = await fetchPost(ref.read(storeProvider), id);
+        if (mounted) {
+          await Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(builder: (_) => PostPage(post)));
+        }
+      });
+
   Future<void> enter(Map c) async {
     final s = ref.read(storeProvider);
-    final mine = s.visible.where((p) => p.author == s.user && p.id != null && !p.shared).toList();
+    // The server only takes posts written after the contest began, so only those are offered.
+    final since = DateTime.tryParse('${c['since'] ?? ''}');
+    final mine = s.visible
+        .where((p) => p.author == s.user && p.id != null && !p.shared && (since == null || p.at == null || !p.at!.isBefore(since)))
+        .toList();
     if (mine.isEmpty) {
       toast(context, t(context, 'Write a new post first', 'اكتب منشوراً جديداً أولاً'));
       return;
@@ -84,7 +97,8 @@ class _ContestsState extends ConsumerState<Contests> {
                 leading: Text(i < 3 ? ['🥇', '🥈', '🥉'][i] : '${i + 1}'),
                 title: Text('${e['text']}', maxLines: 1),
                 subtitle: Text('${e['author']} · p/${e['pond']}'),
-                additionalInfo: Text('${e['score']}')),
+                additionalInfo: Text('${e['score']}'),
+                onTap: () => open('${e['id']}')),
         ],
       ])),
     );
