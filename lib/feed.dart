@@ -549,6 +549,8 @@ class _PostPageState extends ConsumerState<PostPage> {
     Haptics.lightImpact();
     setState(() {
       replyTo = null;
+      // Anything typed while it was being sent stays in the box.
+      if (input.text != text) return;
       spans = [];
       old = '';
       input.clear();
@@ -1132,6 +1134,11 @@ class _ComposerState extends ConsumerState<Composer> {
                 ? null
                 : () async {
                     final s = ref.read(storeProvider);
+                    // Templates and the keyboard shortcut open this page signed out too.
+                    if (s.user == null) {
+                      _open(context, const SignUp());
+                      return;
+                    }
                     final post = Post(pond, s.user!, input.text, fx: spans)..sticker = sticker
                       ..image = image
                       ..video = video
@@ -1161,7 +1168,8 @@ class _ComposerState extends ConsumerState<Composer> {
                     var held = false;
                     setState(() => sending = true);
                     await sync(context, () async {
-                      await api('ponds/$pond/join', {});
+                      // The server handles membership for ordinary posts itself.
+                      if (pond != profilePond) await api('ponds/$pond/join', {});
                       final r = await api('ponds/$pond/posts',
                           {'text': post.text, 'effects': spansJson(post.fx), 'sticker': post.sticker, 'image': post.image, 'video': post.video, 'ai': post.ai,
                            'images': post.images, 'link': post.link, 'poll': post.poll,
@@ -1175,7 +1183,14 @@ class _ComposerState extends ConsumerState<Composer> {
                     setState(() => sending = false);
                     if (!ok) return;
                     // A published draft is no longer a draft.
-                    if (draftId != null) await removeDraft(s.user, draftId!);
+                    // The post is already out: a storage error must not keep this page open.
+                    if (draftId != null) {
+                      try {
+                        await removeDraft(s.user, draftId!);
+                      } catch (e) {
+                        debugPrint('$e');
+                      }
+                    }
                     if (!context.mounted) return;
                     // A scheduled post appears in the feed when its time comes.
                     if (held) toast(context, t(context, 'Waiting for a moderator’s approval', 'في انتظار موافقة المشرف'));

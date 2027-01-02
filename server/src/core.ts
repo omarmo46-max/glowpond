@@ -219,7 +219,9 @@ export function pollChoices(v: unknown, count: number, multi: boolean): number[]
 export const hasKeyword = (keywords: string[], text: string) => keywords.some((w) => plain(text).includes(` ${w} `));
 
 export async function notifyKeywords(db: Db, pondId: string, text: string, actorId: string, skip: string[]) {
-  const people = await db.user.findMany({ where: { id: { notIn: [actorId, ...skip] }, keywords: { isEmpty: false },
+  // An ordinary post is not readable by everyone, so only the author's followers are told about one.
+  const fans = pondId === PROFILE ? (await db.follow.findMany({ where: { followed: (await db.user.findUniqueOrThrow({ where: { id: actorId } })).username } })).map((f) => f.followerId) : null;
+  const people = await db.user.findMany({ where: { id: { notIn: [actorId, ...skip], ...(fans ? { in: fans } : {}) }, keywords: { isEmpty: false },
     deleteAt: null, pausedAt: null, memberships: { some: { pondId, banned: false } } }, select: { id: true, keywords: true }, take: 1000 });
   for (const u of people) if (hasKeyword(u.keywords, text)) await notify(db, u.id, actorId, 'keyword');
 }

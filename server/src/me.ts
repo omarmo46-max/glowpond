@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, avatar, glowOf, style, words } from './core';
+import { Auth, Db, avatar, glowOf, readable, style, words } from './core';
 import { imageName } from './media';
 
 @Controller('me')
@@ -16,7 +16,7 @@ export class MeApi {
       this.db.comment.count({ where: { authorId: r.userId, deleted: false, createdAt: recent } }),
       this.db.comment.count({ where: { authorId: { not: r.userId }, deleted: false, createdAt: recent, post: { authorId: r.userId, removed: null } } }),
       this.db.post.findMany({
-        where: { removed: null, archivedAt: null, createdAt: recent, author: { deleteAt: null, pausedAt: null, id: { not: r.userId },
+        where: { AND: [await readable(this.db, r.userId)], removed: null, archivedAt: null, createdAt: recent, author: { deleteAt: null, pausedAt: null, id: { not: r.userId },
           username: { notIn: (await this.db.block.findMany({ where: { blockerId: r.userId } })).map((x) => x.blocked) } },
           id: { notIn: (await this.db.hidden.findMany({ where: { userId: r.userId } })).map((x) => x.postId) },
           pondId: { in: (await this.db.membership.findMany({ where: { userId: r.userId, banned: false } })).map((m) => m.pondId) },

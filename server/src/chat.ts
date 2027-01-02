@@ -1,6 +1,6 @@
 import { flood } from './safety';
 import { Throttle } from '@nestjs/throttler';
-import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Auth, Db, str, userOf, vanishAt, PROFILE, oldEnough, automod } from './core';
 
@@ -45,7 +45,10 @@ export class Live {
         ws.on('close', () => clearInterval(check));
         const set = this.users.get(id) ?? new Set<WebSocket>();
         this.users.set(id, set.add(ws));
-        ws.on('close', () => set.delete(ws));
+        ws.on('close', () => {
+          set.delete(ws);
+          if (!set.size && this.users.get(id) === set) this.users.delete(id);
+        });
         let last = 0;
         ws.on('message', (data) => {
           const room = typingRoom(String(data));
@@ -99,7 +102,7 @@ export class ChatApi {
   }
 
   @Get('chat/:room')
-  async history(@Req() r: any, @Param('room') room: string) {
+  async history(@Req() r: any, @Param('room') room: string, @Query('take') take?: string) {
     const { ids, thread } = await this.access(r.userId, room);
     const now = new Date();
     await this.db.user.update({ where: { id: r.userId }, data: { lastSeenAt: now } });
@@ -112,7 +115,7 @@ export class ChatApi {
       if (fresh) this.live.push(ids.filter((x) => x !== r.userId), room);
     }
     const rows = await this.db.message.findMany({
-      where: { room, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: 'desc' }, take: 100,
+      where: { room, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { createdAt: 'desc' }, take: Math.min(Math.max(Number(take) || 100, 1), 1000),
       include: { author: { select: { username: true } }, reactions: true },
     });
     return rows.map((m) => ({ id: m.id, author: m.author.username, text: m.text, quote: m.quote, at: m.createdAt, edited: m.editedAt != null,
@@ -220,7 +223,9 @@ export class ChatApi {
     const mine = thread!.fromId === r.userId;
     const [me, other] = await Promise.all([r.userId, mine ? thread!.toId : thread!.fromId]
       .map((x) => this.db.user.findUniqueOrThrow({ where: { id: x } })));
-    const open = thread!.accepted;
+    // A block from a profile hides presence too, not only new messages.
+    const blocks = await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: other.username }, { blockerId: other.id, blocked: me.username }] } });
+    const open = thread!.accepted && !blocks;
     return { vanishHours: thread!.vanishHours,
       seen: open && !me.hideSeen && !other.hideSeen ? other.lastSeenAt : null,
       read: open && !me.hideRead && !other.hideRead ? (mine ? thread!.toReadAt : thread!.fromReadAt) : null };

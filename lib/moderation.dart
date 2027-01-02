@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'motion.dart';
 import 'ponds.dart';
 import 'theme.dart';
 
@@ -45,7 +46,12 @@ class _ModerationState extends State<Moderation> {
                         child: Text(t(context, 'Appeal', 'استئناف')),
                         onPressed: () async {
                           final why = await ask(context, t(context, 'Why should it come back?', 'لماذا يجب أن يعود؟'));
-                          if (why != null && why.length >= 3 && mounted) await act('posts/${p['id']}/appeal', {'text': why});
+                          if (why == null || !context.mounted) return;
+                          if (why.trim().length < 3) {
+                            toast(context, t(context, 'Write a little more', 'اكتب أكثر قليلاً'));
+                            return;
+                          }
+                          await act('posts/${p['id']}/appeal', {'text': why});
                         })
                     : null),
         ]),

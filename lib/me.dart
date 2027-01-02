@@ -76,6 +76,7 @@ class _InboxState extends State<Inbox> {
         final n = await api('me/notices');
         final p = await api('me/scheduled') as List;
         if (!mounted) return;
+        final first = !loaded;
         setState(() {
           loaded = true;
           notices = n['items'];
@@ -83,7 +84,8 @@ class _InboxState extends State<Inbox> {
           scheduled = p;
           quietFrom = n['quietFrom'];
           quietTo = n['quietTo'];
-          keywords.text = List<String>.from(n['keywords'] ?? []).join('، ');
+          // A reload after cancelling a post must not wipe words still being typed.
+          if (first) keywords.text = List<String>.from(n['keywords'] ?? []).join('، ');
         });
       });
 
@@ -166,9 +168,15 @@ class _InboxState extends State<Inbox> {
               title: Text(k.value),
               trailing: CupertinoSwitch(
                   value: !muted.contains(k.key),
-                  onChanged: (on) {
+                  onChanged: (on) async {
                     setState(() => on ? muted.remove(k.key) : muted.add(k.key));
-                    sync(context, () => api('me/muted', {'muted': muted.toList()}));
+                    var ok = false;
+                    await sync(context, () async {
+                      await api('me/muted', {'muted': muted.toList()});
+                      ok = true;
+                    });
+                    // The switch goes back when the server did not keep the change.
+                    if (!ok && mounted) setState(() => on ? muted.add(k.key) : muted.remove(k.key));
                   })),
       ])),
     );

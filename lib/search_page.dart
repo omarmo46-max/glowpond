@@ -83,7 +83,9 @@ class _SearchState extends ConsumerState<Search> {
     if (!online || q.length < 2) return;
     wait = Timer(const Duration(milliseconds: 400), () => sync(context, () async {
           final words = q, where = pond, range = dates;
-          final r = await api('search?q=${Uri.encodeQueryComponent(words)}${where == null ? '' : '&pond=$where'}$range') as Map;
+          // The server takes 50 characters at most; a longer paste searches its start.
+          final term = words.length > 50 ? words.substring(0, 50) : words;
+          final r = await api('search?q=${Uri.encodeQueryComponent(term)}${where == null ? '' : '&pond=$where'}$range') as Map;
           if (mounted && words == q && where == pond && range == dates) setState(() => remote = r);
         }));
   }

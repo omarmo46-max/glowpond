@@ -197,6 +197,8 @@ class _RoomState extends ConsumerState<Room> {
   final input = TextEditingController();
   var messages = <(String, String, String?, String, String, String)>[]; // author, text, id, quote, time, reactions; newest first
   var editedIds = <String>{};
+  var take = 100; // newest messages asked for; grows with "Older messages"
+  var more = false;
   (String, String, String?, String, String, String)? replying;
   WebSocket? socket;
   String? typist;
@@ -230,7 +232,7 @@ class _RoomState extends ConsumerState<Room> {
             ));
     if (hours == null || !mounted) return;
     await sync(context, () async {
-      await api('dms/${widget.dm?['id'] ?? widget.room.substring(3)}/vanish', {'hours': hours});
+      await api('dms/${widget.room.substring(3)}/vanish', {'hours': hours});
       await load();
     });
   }
@@ -317,10 +319,26 @@ class _RoomState extends ConsumerState<Room> {
       });
     }
   }
-  late var request = widget.dm != null && widget.dm!['incoming'] && !widget.dm!['accepted'];
+  late Map? dm = widget.dm;
+  late var request = dm != null && dm!['incoming'] && !dm!['accepted'];
+
+  /// A chat opened by username carries no details, so a waiting request could not be answered.
+  Future<void> findDm() async {
+    if (dm != null || !online || !widget.room.startsWith('dm:')) return;
+    await sync(context, () async {
+      final rows = await api('dms') as List;
+      final found = rows.where((d) => 'dm:${d['id']}' == widget.room);
+      if (found.isEmpty || !mounted) return;
+      setState(() {
+        dm = found.first as Map;
+        request = dm!['incoming'] && !dm!['accepted'];
+      });
+    });
+  }
 
   Future<void> load() => sync(context, () async {
-        final r = await api('chat/${widget.room}') as List;
+        final r = await api('chat/${widget.room}?take=$take') as List;
+        if (mounted) setState(() => more = r.length == take && take < 1000);
         if (widget.room.startsWith('dm:')) {
           final st = await api('dms/${widget.room.substring(3)}/state') as Map;
           final me = ref.read(storeProvider).user;
@@ -392,6 +410,7 @@ class _RoomState extends ConsumerState<Room> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       load();
+      findDm();
       loadPin();
       connect();
     });
@@ -523,7 +542,7 @@ class _RoomState extends ConsumerState<Room> {
           if (path == 'block' && !await sure(context, t(context, 'Block this conversation?', 'هل تريد حظر هذه المحادثة؟'), label)) return;
           if (!context.mounted) return;
           await sync(context, () async {
-              await api('dms/${widget.dm!['id']}/$path', {});
+              await api('dms/${dm!['id']}/$path', {});
               if (!context.mounted) return;
               leave ? Navigator.pop(context) : setState(() => request = false);
             });
@@ -548,7 +567,7 @@ class _RoomState extends ConsumerState<Room> {
             Expanded(child: Text(pinned!, maxLines: 1, overflow: TextOverflow.ellipsis)),
             CupertinoButton(onPressed: () => pin(null), child: const Icon(CupertinoIcons.xmark, size: 16, semanticLabel: 'Unpin')),
           ]),
-        if (widget.dm != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        if (dm != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           if (request) action(t(context, 'Accept', 'قبول'), 'accept', false),
           action(t(context, 'Block', 'حظر'), 'block', true),
         ]),
@@ -606,6 +625,14 @@ class _RoomState extends ConsumerState<Room> {
                       ),
                     ),
                   ),
+                // The list is reversed, so the last child sits at the top.
+                if (more && find == null)
+                  CupertinoButton(
+                      onPressed: () {
+                        take += 100;
+                        load();
+                      },
+                      child: Text(t(context, 'Older messages', 'رسائل أقدم'))),
               ])),
         if (lastMine != null && readUntil != null && !readUntil!.isBefore(lastMine!))
           Text(t(context, 'Read ✓✓', 'تمت القراءة ✓✓'), style: const TextStyle(fontSize: 12, color: teal)),

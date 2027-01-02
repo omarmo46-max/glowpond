@@ -278,6 +278,7 @@ model CommentVote {
   userId    String
   commentId String
   value     Int
+  createdAt DateTime @default(now())
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
   @@id([userId, commentId])

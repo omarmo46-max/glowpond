@@ -109,6 +109,8 @@ export class PondApi {
   /** Moderator notes are only sent to moderators. */
   @Get('ponds/:pond/hub') @UseGuards(Auth)
   async hub(@Req() r: any, @Param('pond') name: string) {
+    // Ordinary posts live in a hidden pond; its top list would name people the reader cannot see.
+    if (name === PROFILE) throw new ForbiddenException('Not a community');
     const pond = await this.db.pond.findUnique({ where: { name } });
     if (!pond) throw new NotFoundException('No such pond');
     const me = await this.db.membership.findUnique({ where: { userId_pondId: { userId: r.userId, pondId: name } } });

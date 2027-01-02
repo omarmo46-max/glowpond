@@ -202,6 +202,7 @@ export class ContentApi {
   }
 
   @Post('ponds') @UseGuards(Auth)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async createPond(@Req() r: any, @Body() b: any) {
     const name = str(b.name, 21, 3).toLowerCase();
     if (!/^[a-z0-9_]+$/.test(name)) throw new BadRequestException('Bad name');
@@ -475,7 +476,7 @@ export class ContentApi {
     const key = { userId: r.userId, commentId };
     // Same daily limit as post votes, so comments cannot be used to pile on one person.
     if (b.value !== 0 && c.authorId !== r.userId && !(await this.db.commentVote.findUnique({ where: { userId_commentId: key } }))
-      && (await this.db.commentVote.count({ where: { userId: r.userId, comment: { authorId: c.authorId, createdAt: { gt: new Date(Date.now() - 864e5) } } } })) >= 40)
+      && (await this.db.commentVote.count({ where: { userId: r.userId, comment: { authorId: c.authorId }, createdAt: { gt: new Date(Date.now() - 864e5) } } })) >= 40)
       throw new ForbiddenException('You voted on this person a lot today. Try again tomorrow');
     await this.db.commentVote.upsert({ where: { userId_commentId: key }, create: { ...key, value: b.value }, update: { value: b.value } });
     return { ok: true };
