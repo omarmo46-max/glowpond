@@ -59,7 +59,7 @@ export class GiftApi {
     if (kind === 'comment' && (!comment || comment.deleted)) throw new NotFoundException('No such comment');
     const postId = comment ? comment.postId : id;
     const post = await this.db.post.findUnique({ where: { id: postId } });
-    if (!post || post.removed || post.createdAt > new Date() || !(await canRead(this.db, r.userId, postId))) throw new NotFoundException('No such post');
+    if (!post || post.removed || post.archivedAt || post.createdAt > new Date() || !(await canRead(this.db, r.userId, postId))) throw new NotFoundException('No such post');
     const [me, to] = await Promise.all([
       this.db.user.findUniqueOrThrow({ where: { id: r.userId } }),
       this.db.user.findUniqueOrThrow({ where: { id: (comment ?? post).authorId } }),
@@ -72,7 +72,13 @@ export class GiftApi {
       throw new HttpException('30 gifts a day is the limit', 429);
     const target = comment ? { commentId: id } : { postId: id };
     if (await this.db.contentGift.findFirst({ where: { fromId: me.id, ...target } })) throw new HttpException('You already gave a gift here', 409);
-    await this.db.contentGift.create({ data: { fromId: me.id, gift: gift[0], ...target } });
+    try {
+      await this.db.contentGift.create({ data: { fromId: me.id, gift: gift[0], ...target } });
+    } catch (e: any) {
+      // Two taps at once: the database keeps one.
+      if (e.code === 'P2002') throw new HttpException('You already gave a gift here', 409);
+      throw e;
+    }
     await notify(this.db, to.id, me.id, 'gift');
     return { ok: true };
   }

@@ -466,7 +466,9 @@ class _Zoom extends StatelessWidget {
         backgroundColor: CupertinoColors.black,
         child: SafeArea(
             child: Stack(children: [
-          Positioned.fill(child: InteractiveViewer(maxScale: 5, child: Image.network('$apiUrl/media/$name', semanticLabel: alt))),
+          Positioned.fill(child: InteractiveViewer(maxScale: 5, child: Image.network('$apiUrl/media/$name', semanticLabel: alt,
+              loadingBuilder: (_, image, progress) => progress == null ? image : const Center(child: CupertinoActivityIndicator(color: CupertinoColors.white)),
+              errorBuilder: (_, __, ___) => const Center(child: Icon(CupertinoIcons.photo, color: CupertinoColors.white, size: 48))))),
           CupertinoButton(
               onPressed: () => Navigator.pop(context),
               child: Icon(CupertinoIcons.xmark_circle_fill, color: CupertinoColors.white, size: 30, semanticLabel: t(context, 'Close', 'إغلاق'))),

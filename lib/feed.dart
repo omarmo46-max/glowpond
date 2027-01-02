@@ -255,11 +255,8 @@ class PostCard extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 2 : 6),
       // The card swells once when it receives an award.
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(post.awards),
-        tween: Tween(begin: post.awarded && !still(context) ? 0 : 1, end: 1),
-        duration: const Duration(milliseconds: 900),
-        builder: (_, v, card) => Transform.scale(scale: 1 + .06 * sin(v * pi), child: card),
+      child: Swell(
+        value: post.awards,
         child: GestureDetector(
         onTap: full ? null : () => _open(context, PostPage(post)),
         onLongPress: () {
@@ -844,11 +841,8 @@ class _PostPageState extends ConsumerState<PostPage> {
               PostCard(widget.post, full: true)
             else ...[
               // The post swells when a gift lands on it.
-              TweenAnimationBuilder<double>(
-                  key: ValueKey('${ref.watch(contentGifts(widget.post.id!)).valueOrNull?[widget.post.id]}'),
-                  tween: Tween(begin: still(context) ? 1 : 0, end: 1),
-                  duration: const Duration(milliseconds: 700),
-                  builder: (_, v, card) => Transform.scale(scale: 1 + .05 * sin(v * pi), child: card),
+              Swell(
+                  value: giftTotal(ref.watch(contentGifts(widget.post.id!)).valueOrNull, widget.post.id!),
                   child: PostCard(widget.post, full: true)),
               GiftChips(postId: widget.post.id!, id: widget.post.id!),
             ],

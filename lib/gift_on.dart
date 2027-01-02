@@ -9,6 +9,10 @@ import 'theme.dart';
 final contentGifts = FutureProvider.autoDispose.family<Map, String>((ref, postId) async =>
     online && ref.watch(storeProvider.select((s) => s.user)) != null ? await api('gifts/on/post/$postId') as Map : const {});
 
+/// All gifts on one item, or null while they are still loading.
+int? giftTotal(Map? all, String id) =>
+    all == null ? null : ((all[id] as Map?)?.values.fold<int>(0, (sum, n) => sum + (n as int)) ?? 0);
+
 Widget _art(String id, double size) => Image.asset('assets/art/gifts/$id.webp',
     width: size, height: size, errorBuilder: (_, __, ___) => Icon(CupertinoIcons.gift, size: size));
 
@@ -29,6 +33,7 @@ Future<void> giveGift(BuildContext context, WidgetRef ref, {required String kind
                     child: GridView.extent(maxCrossAxisExtent: 90, padding: const EdgeInsets.all(12), children: [
                       for (final g in data['gifts'] as List)
                         CupertinoButton(
+                            key: ValueKey(g['id']),
                             padding: EdgeInsets.zero,
                             onPressed: g['locked'] == true ? null : () => Navigator.pop(c, '${g['id']}'),
                             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -38,7 +43,16 @@ Future<void> giveGift(BuildContext context, WidgetRef ref, {required String kind
                     ])),
               ));
       if (pick == null || !context.mounted) return;
-      await api('gifts/on/$kind/$id', {'gift': pick});
+      try {
+        await api('gifts/on/$kind/$id', {'gift': pick});
+      } on ApiError catch (e) {
+        // The general texts for these two say something else.
+        if (e.status != 409 && e.status != 429) rethrow;
+        if (!context.mounted) return;
+        throw Exception(e.status == 409
+            ? t(context, 'You already gave a gift here.', 'إنت بعت هدية هنا قبل كده.')
+            : t(context, 'You reached 30 gifts today. Try again tomorrow.', 'وصلت لـ30 هدية النهاردة. جرّب بكرة.'));
+      }
       if (!context.mounted) return;
       giftBurst(context, pick);
       ref.invalidate(contentGifts(postId));

@@ -92,3 +92,36 @@ class _Burst extends CustomPainter {
   @override
   bool shouldRepaint(_Burst old) => old.v != v;
 }
+
+/// Swells the child once when [value] goes up. It never rebuilds the child from
+/// scratch, so a playing video keeps playing, and it stays still on first load.
+class Swell extends StatefulWidget {
+  const Swell({super.key, required this.value, required this.child});
+  final int? value;
+  final Widget child;
+  @override
+  State<Swell> createState() => _SwellState();
+}
+
+class _SwellState extends State<Swell> with SingleTickerProviderStateMixin {
+  late final run = AnimationController(vsync: this, duration: const Duration(milliseconds: 800));
+
+  @override
+  void didUpdateWidget(Swell old) {
+    super.didUpdateWidget(old);
+    final before = old.value, now = widget.value;
+    if (before != null && now != null && now > before && !still(context)) run.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+      animation: run,
+      child: widget.child,
+      builder: (_, child) => Transform.scale(scale: 1 + .05 * sin(run.value * pi), child: child));
+}
