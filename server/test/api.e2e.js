@@ -269,3 +269,44 @@ test('chosen reply and calm pond', async () => {
   assert.equal((await call(`posts/${post.id}/best`, { token: b, body: { commentId: first.data.id } })).status, 403);
   assert.equal((await call(`posts/${post.id}/best`, { token: a, body: { commentId: first.data.id } })).status, 201);
 });
+
+test('convinced, outcome, account report and the daily topic', async () => {
+  const a = await register('ask'), b = await register('ans');
+  const pond = `talk_${run}`;
+  await call('ponds', { token: a, body: { name: pond } });
+  const post = (await call(`ponds/${pond}/posts`, { token: a, body: { text: 'Which should I pick?' } })).data;
+  await call(`ponds/${pond}/join`, { token: b, body: {} });
+  const reply = (await call(`posts/${post.id}/comments`, { token: b, body: { text: 'The first one' } })).data;
+  assert.equal((await call(`comments/${reply.id}/convinced`, { token: b, body: {} })).status, 403);
+  assert.equal((await call(`comments/${reply.id}/convinced`, { token: a, body: {} })).status, 201);
+  const seen = (await call(`posts/${post.id}/comments`, { token: a })).data[0];
+  assert.deepEqual([seen.convinced, seen.convincedMe], [1, true]);
+  assert.equal((await call(`users/ans_${run}`, { token: a })).data.glow, 3);
+  assert.equal((await call(`posts/${post.id}/outcome`, { token: b, body: { text: 'no' } })).status, 403);
+  assert.equal((await call(`posts/${post.id}/outcome`, { token: a, body: { text: 'It worked' } })).status, 201);
+  assert.equal((await call(`users/ans_${run}/report`, { token: a, body: { reason: 'spam' } })).status, 201);
+  assert.equal((await call('daily', { token: a, body: { text: 'Hello' } })).status, 201);
+  assert.ok((await call('daily', { token: b })).data.replies.some((r) => r.username === `ask_${run}`));
+});
+
+test('the bell counts new notices until the inbox is opened', async () => {
+  const a = await register('bel'), b = await register('rin');
+  assert.equal((await call(`users/bel_${run}/follow`, { token: b, body: {} })).status, 201);
+  const post = (await call('ponds/gaming/posts', { token: a, body: { text: 'bell test' } })).data;
+  await call(`posts/${post.id}/comments`, { token: b, body: { text: 'ping' } });
+  assert.ok((await call('me/notices/count', { token: a })).data.count > 0);
+  await call('me/notices', { token: a });
+  assert.equal((await call('me/notices/count', { token: a })).data.count, 0);
+});
+
+test('a sealed capsule hides its words and counts changed minds', async () => {
+  const a = await register('cap'), b = await register('see');
+  const openAt = new Date(Date.now() + 7 * 86400000).toISOString();
+  assert.equal((await call('capsules', { token: a, body: { text: 'It will rain', openAt: new Date().toISOString() } })).status, 400);
+  assert.equal((await call('capsules', { token: a, body: { text: 'It will rain', openAt } })).status, 201);
+  const seen = (await call('capsules', { token: b })).data.find((c) => c.username === `cap_${run}`);
+  assert.deepEqual([seen.open, seen.text], [false, '']);
+  assert.equal((await call(`capsules/${seen.id}/vote`, { token: b, body: { yes: true } })).status, 403);
+  const profile = (await call(`users/cap_${run}`, { token: b })).data;
+  assert.deepEqual([profile.changedMind, profile.convincedOthers], [0, 0]);
+});

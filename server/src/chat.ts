@@ -212,8 +212,16 @@ export class ChatApi {
       where: { blocked: false, OR: [{ fromId: r.userId }, { toId: r.userId }] },
       include: { from: { select: { username: true } }, to: { select: { username: true } } },
     });
-    return rows.map((t) => ({ id: t.id, accepted: t.accepted, incoming: t.toId === r.userId,
-      other: t.toId === r.userId ? t.from.username : t.to.username }));
+    const now = new Date();
+    return Promise.all(rows.map(async (t) => {
+      const incoming = t.toId === r.userId;
+      // Messages from the other person since this side last opened the chat.
+      const read = incoming ? t.toReadAt : t.fromReadAt;
+      const unread = await this.db.message.count({ where: { room: `dm:${t.id}`, authorId: { not: r.userId }, createdAt: read ? { gt: read } : undefined,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] } });
+      // A request is not opened as read, so it keeps its own label instead of a count.
+      return { id: t.id, accepted: t.accepted, incoming, unread: t.accepted ? unread : 0, other: incoming ? t.from.username : t.to.username };
+    }));
   }
 
   /** What the other person allows us to see. Hiding your own also hides theirs from you. */

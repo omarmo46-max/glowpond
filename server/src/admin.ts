@@ -182,6 +182,10 @@ export class AdminApi {
       x.count++;
       if (!x.reason.split(' | ').includes(reason)) x.reason += ' | ' + reason;
     };
+    const people = await this.db.userReport.findMany({ include: { user: { select: { username: true } } } });
+    for (const r of people) add('user', r.userId, '@' + r.user.username, r.reason);
+    const capsules = await this.db.capsuleReport.findMany({ include: { capsule: true } });
+    for (const r of capsules) add('capsule', r.capsuleId, r.capsule.text, r.reason);
     for (const r of comments) add('comment', r.commentId, r.comment.text, r.reason);
     for (const r of posts) add('post', r.postId, r.post.text, r.reason);
     for (const f of flagged) {
@@ -199,6 +203,12 @@ export class AdminApi {
     if (b.type === 'post') {
       if (remove) await this.db.post.updateMany({ where: { id }, data: { removed: 'Removed by admin' } });
       await this.db.report.deleteMany({ where: { postId: id } });
+    } else if (b.type === 'user') {
+      // Suspension has its own button and rules; this only closes the reports.
+      await this.db.userReport.deleteMany({ where: { userId: id } });
+    } else if (b.type === 'capsule') {
+      if (remove) await this.db.capsule.deleteMany({ where: { id } });
+      await this.db.capsuleReport.deleteMany({ where: { capsuleId: id } });
     } else if (b.type === 'comment') {
       if (remove) await this.db.comment.updateMany({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null, image: null, video: null } });
       await this.db.post.updateMany({ where: { bestCommentId: id }, data: { bestCommentId: null } });

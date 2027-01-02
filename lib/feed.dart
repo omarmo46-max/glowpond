@@ -1,7 +1,11 @@
+import 'capsules.dart';
+import 'daily.dart';
+import 'shell_ui.dart';
 import 'search_page.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'video.dart';
 import 'dart:math';
+import 'ponds.dart' show ask;
 import 'package:flutter/cupertino.dart';
 import 'share.dart';
 import 'ads.dart';
@@ -67,6 +71,19 @@ String postType(Post p) => p.video != null
                 ? 'link'
                 : 'text';
 
+/// Minutes to read a long text at 200 words a minute; 0 for a short one.
+int readMinutes(String text) {
+  final words = RegExp(r'\S+').allMatches(text).length;
+  return words < 150 ? 0 : (words / 200).ceil();
+}
+
+/// New notices since the inbox was last opened.
+final unseenNotices = FutureProvider.autoDispose<int>((ref) async {
+  // Signing in or out asks again.
+  if (!online || ref.watch(storeProvider.select((s) => s.user)) == null) return 0;
+  return (await api('me/notices/count') as Map)['count'] as int;
+});
+
 class Feed extends ConsumerStatefulWidget {
   const Feed({super.key});
   @override
@@ -75,10 +92,45 @@ class Feed extends ConsumerStatefulWidget {
 
 class _FeedState extends ConsumerState<Feed> {
   bool following = false;
-  Widget bell(BuildContext context) => CupertinoButton(
-      padding: EdgeInsets.zero,
-      onPressed: () => _open(context, const Alerts()),
-      child: const Icon(CupertinoIcons.bell, semanticLabel: 'Notifications'));
+  final top = ScrollController();
+
+  void toTop() {
+    if (!top.hasClients) return;
+    if (still(context)) {
+      top.jumpTo(0);
+    } else {
+      top.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    homeTop.addListener(toTop);
+  }
+
+  @override
+  void dispose() {
+    homeTop.removeListener(toTop);
+    top.dispose();
+    super.dispose();
+  }
+
+  Widget bell(BuildContext context) {
+    final signed = online && ref.watch(storeProvider).user != null;
+    final count = signed ? ref.watch(unseenNotices).valueOrNull ?? 0 : 0;
+    return CupertinoButton(
+        padding: EdgeInsets.zero,
+        onPressed: () async {
+          await Navigator.of(context, rootNavigator: true)
+              .push(CupertinoPageRoute<void>(builder: (_) => signed ? const Inbox() : const Alerts()));
+          if (mounted) ref.invalidate(unseenNotices);
+        },
+        child: Stack(clipBehavior: Clip.none, children: [
+          Icon(CupertinoIcons.bell, semanticLabel: t(context, 'Notifications', 'الإشعارات')),
+          if (count > 0) PositionedDirectional(top: -6, end: -8, child: CountBadge(count)),
+        ]));
+  }
 
   Widget actions(BuildContext context, Store s) => Row(mainAxisSize: MainAxisSize.min, children: [
         CupertinoButton(
@@ -121,6 +173,7 @@ class _FeedState extends ConsumerState<Feed> {
     return CupertinoPageScaffold(
       child: CustomScrollView(
           key: const PageStorageKey('home-feed'),
+          controller: top,
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
         // Top bar: notifications, search capsule, new post and profile.
@@ -157,6 +210,7 @@ class _FeedState extends ConsumerState<Feed> {
           onRefresh: () async {
             Haptics.mediumImpact();
             ref.invalidate(suggestedPonds);
+            ref.invalidate(unseenNotices);
             if (online) await reload(s, keep: true);
           },
           builder: (_, mode, pulled, trigger, extent) => ClipRect(
@@ -190,6 +244,19 @@ class _FeedState extends ConsumerState<Feed> {
                   ),
                 ),
             ]),
+            if (online && !following)
+              CupertinoListTile(
+                  leading: const Icon(CupertinoIcons.sun_max_fill, color: yellow),
+                  title: Text(t(context, 'Topic of the day', 'موضوع اليوم')),
+                  subtitle: Text(dailyTopic(context, DateTime.now().millisecondsSinceEpoch ~/ 86400000)),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => _open(context, DailyPage(s.user))),
+            if (online && !following)
+              CupertinoListTile(
+                  leading: const Icon(CupertinoIcons.hourglass, color: violet),
+                  title: Text(t(context, 'Time capsules', 'الكبسولات الزمنية')),
+                  trailing: const CupertinoListTileChevron(),
+                  onTap: () => _open(context, CapsulesPage(s.user))),
             if (s.loading) const Padding(padding: EdgeInsets.all(24), child: SlowLoader()),
             if (!s.loading && (s.failed || posts.isEmpty))
               Padding(padding: const EdgeInsets.all(32), child: Column(children: [
@@ -331,6 +398,17 @@ class PostCard extends ConsumerWidget {
               overflow: full ? null : TextOverflow.ellipsis,
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: s.flags.contains('reading') ? 1.8 : 1.4),
               child: FxText(post.text, post.fx)),
+          if (!full && readMinutes(post.text) > 0)
+            Text(t(context, '${readMinutes(post.text)} min read', 'قراءة ${readMinutes(post.text)} د'),
+                style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
+          if (post.outcome != null)
+            full
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('${t(context, 'What happened', 'ماذا حدث بعد ذلك')}: ${post.outcome}',
+                        style: const TextStyle(color: teal, fontWeight: FontWeight.w700)))
+                : Text('↻ ${t(context, 'Has an update', 'فيه تحديث')}',
+                    style: const TextStyle(color: teal, fontSize: 12, fontWeight: FontWeight.w800)),
           if (hasShortLink(post.text)) const LinkWarning(),
           if (post.edited)
             Text(t(context, 'edited', 'مُعدّل'), style: const TextStyle(fontSize: 12, color: CupertinoColors.systemGrey)),
@@ -843,6 +921,8 @@ class _PostPageState extends ConsumerState<PostPage> {
         };
       });
 
+  bool own(Comment c) => c.author == ref.read(storeProvider).user;
+
   List<Widget> tree(List<Comment> list, int depth) => [
         for (final c in sorted(list).where((c) => !ref.read(storeProvider).blocked.contains(c.author) && !ref.read(storeProvider).isMuted(c.text) && commentMatches(c, query))) ...[
           Padding(
@@ -891,7 +971,21 @@ class _PostPageState extends ConsumerState<PostPage> {
                 if (!folded.contains(c) && !c.deleted && c.video != null) PostVideo(c.video!, key: ValueKey(c.video)),
                 if (!c.deleted && c.id != null && widget.post.id != null) GiftChips(postId: widget.post.id!, id: c.id!),
                 if (!folded.contains(c) && !c.deleted)
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (online && c.id != null && ref.read(storeProvider).user != null && !own(c))
+                      CupertinoButton(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          onPressed: () => sync(context, () async {
+                                await api('comments/${c.id}/convinced', {});
+                                await loadComments(ref.read(storeProvider), widget.post);
+                              }),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(c.convincedMe ? CupertinoIcons.lightbulb_fill : CupertinoIcons.lightbulb, size: 18,
+                                semanticLabel: t(context, 'Convinced me', 'أقنعني')),
+                            if (c.convinced > 0) Text(' ${c.convinced}'),
+                          ]))
+                    else if (c.convinced > 0)
+                      Text('💡 ${c.convinced}'),
                     CupertinoButton(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         onPressed: () => menu(c),
@@ -907,7 +1001,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                     arrow(c, 1, CupertinoIcons.arrow_up_circle, 'Ripple Up', yellow),
                     Ripple(c.vote, child: Text(contest || c.scoreHidden ? '•' : '${c.total}')),
                     arrow(c, -1, CupertinoIcons.arrow_down_circle, 'Ripple Down', violet),
-                  ]),
+                  ])),
               ]),
             ),
           ),
@@ -931,6 +1025,17 @@ class _PostPageState extends ConsumerState<PostPage> {
               GiftChips(postId: widget.post.id!, id: widget.post.id!),
             ],
             const SizedBox(height: 12),
+            if (online && widget.post.id != null && widget.post.author == ref.read(storeProvider).user)
+              CupertinoButton(
+                  onPressed: () async {
+                    final text = await ask(context, t(context, 'What happened? (empty to remove)', 'ماذا حدث بعد ذلك؟ (فارغ للحذف)'), widget.post.outcome ?? '');
+                    if (text == null || !context.mounted) return;
+                    await sync(context, () async {
+                      await api('posts/${widget.post.id}/outcome', {'text': text});
+                      ref.read(storeProvider).change(() => widget.post.outcome = text.trim().isEmpty ? null : text.trim());
+                    });
+                  },
+                  child: Text(t(context, 'Tell what happened', 'أخبرهم بما حدث'))),
             if (widget.post.author == ref.read(storeProvider).user)
               CupertinoButton(onPressed: pickMode, child: Text(t(context, 'Comment mode', 'وضع التعليقات'))),
             if (contest)

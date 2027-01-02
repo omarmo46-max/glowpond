@@ -3,6 +3,9 @@ import 'package:flutter/cupertino.dart';
 import 'theme.dart';
 
 /// Tabs with a floating, frosted pill bar. Each tab keeps its own navigation stack.
+/// Counts taps on Home while it is already open, so the feed can scroll up.
+final homeTop = ValueNotifier(0);
+
 class FloatingTabs extends StatefulWidget {
   const FloatingTabs({super.key, required this.items, required this.pages});
   final List<(IconData, String)> items;
@@ -18,7 +21,11 @@ class _TabsState extends State<FloatingTabs> {
 
   void select(int n) {
     // Tapping the open tab again goes back to its first page.
-    if (n == index) keys[n].currentState?.popUntil((r) => r.isFirst);
+    if (n == index) {
+      final nav = keys[n].currentState;
+      if (n == 0 && !(nav?.canPop() ?? false)) homeTop.value++;
+      nav?.popUntil((r) => r.isFirst);
+    }
     setState(() {
       index = n;
       opened.add(n);

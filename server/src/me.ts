@@ -59,6 +59,13 @@ export class MeApi {
       select: { id: true, text: true, pondId: true, createdAt: true } });
   }
 
+  /** How many notices arrived since the inbox was last opened, for the bell. */
+  @Get('notices/count')
+  async unseen(@Req() r: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    return { count: await this.db.notice.count({ where: { userId: u.id, createdAt: u.noticesSeenAt ? { gt: u.noticesSeenAt } : undefined } }) };
+  }
+
   @Get('notices')
   async notices(@Req() r: any) {
     const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
@@ -71,6 +78,8 @@ export class MeApi {
         await this.db.notice.create({ data: { userId: u.id, kind: 'week', actor: u.username } });
     }
     const items = await this.db.notice.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' }, take: 50 });
+    // Opening the inbox reads everything in it.
+    await this.db.user.update({ where: { id: u.id }, data: { noticesSeenAt: new Date() } });
     return { muted: u.muted, keywords: u.keywords, quietFrom: u.quietFrom, quietTo: u.quietTo, items: items.map((n) => ({ kind: n.kind, actor: n.actor })) };
   }
 
@@ -93,7 +102,7 @@ export class MeApi {
 
   @Post('muted')
   async mute(@Req() r: any, @Body() b: any) {
-    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod' || k === 'gift' || k === 'post' || k === 'week' || k === 'invite')) throw new BadRequestException();
+    if (!Array.isArray(b.muted) || !b.muted.every((k: unknown) => k === 'reply' || k === 'award' || k === 'mention' || k === 'follow' || k === 'keyword' || k === 'mod' || k === 'gift' || k === 'post' || k === 'week' || k === 'invite' || k === 'convinced' || k === 'outcome')) throw new BadRequestException();
     await this.db.user.update({ where: { id: r.userId }, data: { muted: [...new Set<string>(b.muted)] } });
     return { ok: true };
   }

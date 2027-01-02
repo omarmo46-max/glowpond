@@ -22,6 +22,9 @@ import 'theme.dart';
 /// A message that is exactly one uploaded picture.
 final _picture = RegExp(r'^\[img:([A-Za-z0-9_.-]+)\]$');
 
+/// Where a conversation sorts: pinned, then ordinary, then muted.
+int chatRank(Set<String> flags, Object? id) => flags.contains('pinnedDm:$id') ? 0 : flags.contains('mutedDm:$id') ? 2 : 1;
+
 class Chats extends ConsumerStatefulWidget {
   const Chats({super.key});
   @override
@@ -109,20 +112,23 @@ class _ChatsState extends ConsumerState<Chats> {
                         textAlign: TextAlign.center, style: const TextStyle(color: CupertinoColors.systemGrey))),
               if (dms.isNotEmpty)
                 CupertinoListSection.insetGrouped(header: Text(t(context, 'Direct messages', 'الرسائل الخاصة')), children: [
-                  // Muted conversations move to the bottom.
-                  for (final d in [...dms]..sort((a, b) =>
-                      (s.flags.contains('mutedDm:${a['id']}') ? 1 : 0) - (s.flags.contains('mutedDm:${b['id']}') ? 1 : 0)))
+                  // Pinned conversations come first and muted ones last.
+                  for (final d in [...dms]..sort((a, b) => chatRank(s.flags, a['id']) - chatRank(s.flags, b['id'])))
                     CupertinoListTile(
                       leading: const Icon(CupertinoIcons.person_circle_fill),
-                      title: Text(d['other']),
-                      trailing: CupertinoButton(
-                          padding: EdgeInsets.zero,
-                          onPressed: () {
-                            final flag = 'mutedDm:${d['id']}';
-                            s.change(() => s.flags.contains(flag) ? s.flags.remove(flag) : s.flags.add(flag));
-                          },
-                          child: Icon(s.flags.contains('mutedDm:${d['id']}') ? CupertinoIcons.bell_slash_fill : CupertinoIcons.bell,
-                              semanticLabel: 'Mute')),
+                      title: Text(d['other'],
+                          style: (d['unread'] ?? 0) > 0 ? const TextStyle(fontWeight: FontWeight.w900) : null),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if ((d['unread'] ?? 0) > 0) CountBadge(d['unread']),
+                        for (final (flag, on, off, label) in [
+                          ('pinnedDm:${d['id']}', CupertinoIcons.pin_fill, CupertinoIcons.pin, t(context, 'Pin', 'تثبيت')),
+                          ('mutedDm:${d['id']}', CupertinoIcons.bell_slash_fill, CupertinoIcons.bell, t(context, 'Mute', 'كتم')),
+                        ])
+                          CupertinoButton(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              onPressed: () => s.change(() => s.flags.contains(flag) ? s.flags.remove(flag) : s.flags.add(flag)),
+                              child: Icon(s.flags.contains(flag) ? on : off, size: 20, semanticLabel: label)),
+                      ]),
                       subtitle: d['accepted'] ? null : Text(t(context, 'Message request', 'طلب مراسلة')),
                       onTap: () => open('dm:${d['id']}', d['other'], d),
                     ),

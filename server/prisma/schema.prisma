@@ -11,6 +11,12 @@ enum Role {
   MEMBER
 }
 model User {
+  capsules     Capsule[]
+  capsuleVotes CapsuleVote[]
+  noticesSeenAt DateTime?
+  userReports  UserReport[]
+  convinced    Convinced[]
+  dailyReplies DailyReply[]
   contentGifts ContentGift[]
   giftsSent   Gift[]   @relation("giftFrom")
   giftsGot    Gift[]   @relation("giftTo")
@@ -110,6 +116,9 @@ model Membership {
   @@id([userId, pondId])
 }
 model Post {
+  outcome   String? // what happened later, written by the author
+  outcomeAt DateTime?
+  convinced Convinced[]
   bestCommentId String? // the reply the author chose
   contentGifts ContentGift[]
   announceLater Boolean @default(false)
@@ -155,6 +164,7 @@ model Post {
   awards    Award[]
 }
 model Comment {
+  convinced Convinced[]
   contentGifts ContentGift[]
   id        String   @id @default(cuid())
   postId    String
@@ -476,4 +486,60 @@ model ContentGift {
 
   @@unique([fromId, postId])
   @@unique([fromId, commentId])
+}
+
+model UserReport {
+  userId     String // the reported account
+  reporterId String
+  reason     String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([userId, reporterId])
+}
+
+// "This reply convinced me": one per person per post.
+model Convinced {
+  postId    String
+  userId    String
+  commentId String
+  post      Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  @@id([postId, userId])
+}
+
+model DailyReply {
+  day       String
+  userId    String
+  text      String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([day, userId])
+}
+
+model Capsule {
+  id        String          @id @default(cuid())
+  userId    String
+  text      String
+  openAt    DateTime
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes     CapsuleVote[]
+  reports   CapsuleReport[]
+}
+
+model CapsuleVote {
+  capsuleId String
+  userId    String
+  yes       Boolean
+  capsule   Capsule @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([capsuleId, userId])
+}
+
+model CapsuleReport {
+  capsuleId  String
+  reporterId String
+  reason     String
+  capsule    Capsule @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  @@id([capsuleId, reporterId])
 }

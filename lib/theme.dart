@@ -106,3 +106,17 @@ Widget compactUi(BuildContext context, Widget child, {bool bigger = false}) {
       data: media.copyWith(textScaler: TextScaler.linear(media.textScaler.scale(1) * uiTextScale * (bigger ? 1.2 : 1))),
       child: IconTheme.merge(data: const IconThemeData(size: 21), child: child));
 }
+
+/// A small red pill with a count of new things.
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: CupertinoColors.systemRed, borderRadius: BorderRadius.circular(10)),
+      child: Text(count > 99 ? '99+' : '$count',
+          textScaler: TextScaler.noScaling,
+          style: const TextStyle(color: CupertinoColors.white, fontSize: 11, fontWeight: FontWeight.w800)));
+}

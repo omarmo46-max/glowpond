@@ -96,10 +96,17 @@ class _UserPageState extends ConsumerState<UserPage> {
   Future<void> more(Store s, String name) async {
     final pick = await pickSheet(context, name, [
       ('copy', CupertinoIcons.doc_on_doc, t(context, 'Copy username', 'نسخ اسم المستخدم')),
+      ('report', CupertinoIcons.flag, t(context, 'Report account', 'الإبلاغ عن الحساب')),
       ('block', CupertinoIcons.person_badge_minus, t(context, 'Block', 'حظر')),
-    ], danger: const {'block'});
+    ], danger: const {'report', 'block'});
     if (!mounted) return;
     if (pick == 'copy') await Clipboard.setData(ClipboardData(text: name));
+    if (pick == 'report' && mounted) {
+      final reason = await ask(context, t(context, 'Why are you reporting this account?', 'لماذا تبلّغ عن هذا الحساب؟'));
+      if (reason == null || reason.trim().isEmpty || !mounted) return;
+      await sync(context, () => api('users/$name/report', {'reason': reason.trim()}));
+      return;
+    }
     if (pick != 'block' || !mounted) return;
                         final yes = await sure(context, t(context, 'Block $name?', 'حظر $name؟'), t(context, 'Block', 'حظر'),
                             t(context, 'You will stop following each other.', 'ستُلغى المتابعة من الطرفين.'));
@@ -147,6 +154,14 @@ class _UserPageState extends ConsumerState<UserPage> {
           Text('${info['followers'] == null ? '' : '${info['followers']} ${t(context, 'followers', 'متابع')} · ${info['following']} ${t(context, 'following', 'يتابع')} · '}${info['awards']} 🏅\n'
               '${t(context, 'Joined', 'انضم')} ${info['joined'].toString().substring(0, 10)}', textAlign: TextAlign.center),
         if ((info['status'] ?? '') != '') Text('💬 ${info['status']}', textAlign: TextAlign.center),
+        if (((info['changedMind'] ?? 0) as int) + ((info['convincedOthers'] ?? 0) as int) > 0)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                  t(context, '💡 Changed their mind ${info['changedMind']} times · Convinced others ${info['convincedOthers']} times',
+                      '💡 غيّر رأيه ${info['changedMind']} مرة · أقنع غيره ${info['convincedOthers']} مرة'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w700))),
         if ((info['badges'] as List? ?? const []).isNotEmpty)
           Text(
               [

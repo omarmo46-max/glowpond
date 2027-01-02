@@ -428,10 +428,11 @@ export class ContentApi {
 
   @Get('posts/:id/comments')
   async comments(@Req() r: any, @Param('id') postId: string) {
-    const post = await this.post(postId, await viewer(this.db, r));
+    const me = await viewer(this.db, r);
+    const post = await this.post(postId, me);
     const hideHours = (await this.db.pond.findUnique({ where: { name: post.pondId } }))?.hideScoreHours ?? 0;
-    const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true, role: true, banned: true } } } }, votes: { select: { value: true } } } });
-    return rows.map(({ votes, author: { memberships, ...author }, ...c }) => ({ ...c, author, userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null,
+    const rows = await this.db.comment.findMany({ where: { postId }, orderBy: { createdAt: 'asc' }, include: { author: { select: { username: true, avatar: true, photo: true, nameFx: true, frame: true, memberships: { select: { pondId: true, flair: true, role: true, banned: true } } } }, votes: { select: { value: true } }, convinced: { select: { userId: true } } } });
+    return rows.map(({ votes, convinced, author: { memberships, ...author }, ...c }) => ({ ...c, author, convinced: convinced.length, convincedMe: convinced.some((x) => x.userId === me), userFlair: memberships.find((m) => m.pondId === post.pondId)?.flair ?? null,
       isMod: memberships.some((m) => m.pondId === post.pondId && !m.banned && m.role !== 'MEMBER'), scoreHidden: scoreHidden(c.createdAt, hideHours),
       score: post.commentMode === 'contest' || scoreHidden(c.createdAt, hideHours) ? 0 : votes.reduce((s, v) => s + v.value, 0),
       // A deleted comment keeps its place so the replies under it stay readable.
@@ -523,6 +524,53 @@ export class ContentApi {
     const commentId = b.commentId ? String(b.commentId) : null;
     if (commentId && !(await this.db.comment.findFirst({ where: { id: commentId, postId: id, deleted: false } }))) throw new BadRequestException('No such comment');
     await this.db.post.update({ where: { id }, data: { bestCommentId: commentId } });
+    return { ok: true };
+  }
+
+  /** The author tells what happened later; everyone who replied hears once. */
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('posts/:id/outcome') @UseGuards(Auth)
+  async outcome(@Req() r: any, @Param('id') id: string, @Body() b: any) {
+    const p = await this.post(id, r.userId);
+    if (p.authorId !== r.userId) throw new ForbiddenException();
+    const text = str(b.text, 1000, 0).trim();
+    if (text) await this.check(p.pondId, text);
+    await this.db.post.update({ where: { id }, data: { outcome: text || null, outcomeAt: text ? p.outcomeAt ?? new Date() : p.outcomeAt } });
+    // outcomeAt stays after a removal, so writing it again does not notify twice.
+    if (text && !p.outcomeAt) {
+      const people = await this.db.comment.findMany({ where: { postId: id, deleted: false, authorId: { not: r.userId } }, distinct: ['authorId'], select: { authorId: true }, take: 500 });
+      for (const c of people) await notify(this.db, c.authorId, r.userId, 'outcome');
+    }
+    return { ok: true };
+  }
+
+  /** "This reply convinced me": one per post; sending it for the same reply takes it back. */
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Post('comments/:id/convinced') @UseGuards(Auth)
+  async convinced(@Req() r: any, @Param('id') commentId: string) {
+    const c = await this.db.comment.findUnique({ where: { id: commentId } });
+    if (!c || c.deleted) throw new NotFoundException();
+    await this.post(c.postId, r.userId);
+    if (c.authorId === r.userId) throw new ForbiddenException('Not your own reply');
+    await this.notBlocked(r.userId, c.authorId);
+    await this.confirmed(r.userId);
+    const key = { postId: c.postId, userId: r.userId as string };
+    const old = await this.db.convinced.findUnique({ where: { postId_userId: key } });
+    if (old?.commentId === commentId) await this.db.convinced.delete({ where: { postId_userId: key } });
+    else await this.db.convinced.upsert({ where: { postId_userId: key }, create: { ...key, commentId }, update: { commentId } });
+    // Only the first choice on a post notifies, so switching back and forth is silent.
+    if (!old) await notify(this.db, c.authorId, r.userId, 'convinced');
+    return { ok: true };
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('users/:username/report') @UseGuards(Auth)
+  async reportUser(@Req() r: any, @Param('username') username: string, @Body() b: any) {
+    const u = await this.db.user.findUnique({ where: { username: username.toLowerCase() } });
+    if (!u || u.id === r.userId) throw new NotFoundException('No such user');
+    const key = { userId: u.id, reporterId: r.userId as string };
+    const reason = str(b.reason, 200);
+    await this.db.userReport.upsert({ where: { userId_reporterId: key }, create: { ...key, reason }, update: { reason } });
     return { ok: true };
   }
 

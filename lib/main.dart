@@ -202,7 +202,10 @@ class _ShellState extends State<Shell> {
             CupertinoListTile(
               leading: Icon(items[n].$1), title: Text(items[n].$2),
               backgroundColor: n == i ? violet.withValues(alpha: .25) : null,
-              onTap: () => setState(() => i = n),
+              onTap: () {
+                if (n == 0 && i == 0) homeTop.value++;
+                setState(() => i = n);
+              },
             ),
         ]))),
         Expanded(child: pages[i]),

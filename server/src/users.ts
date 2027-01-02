@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, str, viewer } from './core';
+import { Auth, Db, str, viewer, convincedGlow } from './core';
 
 /** A block in either direction hides details; otherwise the owner's choice decides. */
 export async function maySee(db: Db, viewerId: string, owner: { id: string; username: string; profileView: string }) {
@@ -23,23 +23,26 @@ export class UsersApi {
     const me = await viewer(this.db, r);
     if (!(await maySee(this.db, me, u)))
       return { username: u.username, avatar: u.avatar, photo: u.photo, banner: u.banner, joined: u.createdAt, limited: true,
-        bio: '', status: '', badges: [], followers: null, following: null, awards: 0, glow: 0 };
-    const [followers, following, glow, awards, commentGlow] = await Promise.all([
+        bio: '', status: '', badges: [], followers: null, following: null, awards: 0, glow: 0, changedMind: 0, convincedOthers: 0 };
+    const [followers, following, glow, awards, commentGlow, extra, changedMind, convincedOthers] = await Promise.all([
       this.db.follow.count({ where: { followed: u.username } }),
       this.db.follow.count({ where: { followerId: u.id } }),
       this.db.vote.aggregate({ _sum: { value: true }, where: { post: { authorId: u.id, removed: null } } }),
       this.db.award.count({ where: { post: { authorId: u.id, removed: null } } }),
       this.db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: u.id, post: { removed: null } } } }),
+      convincedGlow(this.db, u.id),
+      this.db.convinced.count({ where: { userId: u.id } }),
+      this.db.convinced.count({ where: { comment: { authorId: u.id, deleted: false } } }),
     ]);
     return { username: u.username, avatar: u.avatar, photo: u.photo, bio: u.bio, banner: u.banner,
       profileView: me === u.id ? u.profileView : undefined, joined: u.createdAt, hideFollows: u.hideFollows, status: u.status,
       badges: [
         ...(Date.now() - u.createdAt.getTime() > 365 * 86400000 ? ['year'] : []),
-        ...((glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) >= 100 ? ['glow'] : []),
+        ...((glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) + extra >= 100 ? ['glow'] : []),
         ...(awards >= 5 ? ['awarded'] : []),
         ...(followers >= 10 && !u.hideFollows ? ['popular'] : []),
       ],
-      followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) };
+      followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, changedMind, convincedOthers, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) + extra };
   }
 
   @Post('me/profile-view') @UseGuards(Auth)

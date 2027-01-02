@@ -77,6 +77,7 @@ async function show(tab,q=''){
   for(const i of list){
     const b=tab==='users'?!me.can.includes('suspend')?[]:[[i.suspended?'فك الإيقاف':'إيقاف',act('admin/suspend',{id:i.id,suspended:!i.suspended},'تأكيد: '+i.username+'؟')]]
       :tab==='ponds'&&me.can.includes('pond')?[[i.closed?'فتح':'إغلاق',act('admin/pond',{name:i.name,closed:!i.closed},'تأكيد: '+i.name+'؟')]]
+      :tab==='reports'&&i.type==='user'?[['تجاهل',act('admin/resolve',{type:i.type,id:i.id,remove:false})]]
       :tab==='reports'?[['حذف المحتوى',act('admin/resolve',{type:i.type,id:i.id,remove:true},'تحذف المحتوى؟')],['تجاهل',act('admin/resolve',{type:i.type,id:i.id,remove:false})]]
       :tab==='complaints'?[['تمت',act('admin/complaints/'+i.id+'/done',{})]]
       :tab==='ads'?[['حذف',act('admin/ads/'+i.id+'/delete',{},'تحذف الإعلان؟')]]:[];

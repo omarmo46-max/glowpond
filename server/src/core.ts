@@ -107,7 +107,7 @@ export function avatar(v: unknown): number[] {
 }
 
 /** Tells someone about a reply or award, unless it was their own act or they muted that kind. */
-export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift' | 'invite') {
+export async function notify(db: Db, userId: string, actorId: string, kind: 'reply' | 'award' | 'mention' | 'follow' | 'keyword' | 'mod' | 'post' | 'gift' | 'invite' | 'convinced' | 'outcome') {
   if (userId === actorId) return;
   const [to, from] = await Promise.all([
     db.user.findUnique({ where: { id: userId } }),
@@ -143,12 +143,17 @@ export function style(nameFx: unknown, frame: unknown, glow: number) {
   return { nameFx: fx, frame };
 }
 
+/** Extra Glow: 3 for each person a reply convinced. */
+export const convincedGlow = async (db: Db, userId: string) =>
+  3 * (await db.convinced.count({ where: { comment: { authorId: userId, deleted: false, post: { removed: null } } } }));
+
 export async function glowOf(db: Db, userId: string) {
-  const [posts, comments] = await Promise.all([
+  const [posts, comments, convinced] = await Promise.all([
     db.vote.aggregate({ _sum: { value: true }, where: { post: { authorId: userId, removed: null } } }),
     db.commentVote.aggregate({ _sum: { value: true }, where: { comment: { authorId: userId, post: { removed: null } } } }),
+    convincedGlow(db, userId),
   ]);
-  return (posts._sum.value ?? 0) + (comments._sum.value ?? 0);
+  return (posts._sum.value ?? 0) + (comments._sum.value ?? 0) + convinced;
 }
 
 /** Up to 5 different @usernames; an email address is not a mention. */

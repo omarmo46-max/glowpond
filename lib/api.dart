@@ -311,6 +311,8 @@ Future<void> loadComments(Store s, Post post) async {
       ..id = r['id']
       ..userFlair = r['userFlair']
       ..isMod = r['isMod'] == true
+      ..convinced = r['convinced'] ?? 0
+      ..convincedMe = r['convincedMe'] == true
       ..vote = mine[r['id']] ?? 0
       ..scoreHidden = r['scoreHidden'] == true
       ..score = r['score'] - (mine[r['id']] ?? 0)
@@ -472,6 +474,7 @@ Post parsePost(dynamic p, Map<String, int> mine, List<String> saved, List<String
             ..flair = p['flair']
             ..commentMode = p['commentMode']
             ..best = p['bestCommentId']
+            ..outcome = p['outcome']
             ..locked = p['locked'] == true
             ..pinned = p['pinned'] == true
             ..avatar = List<int>.from(p['author']['avatar'])

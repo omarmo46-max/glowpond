@@ -48,7 +48,8 @@ class Comment {
   final String author;
   String text;
   List<Span> fx;
-  bool edited = false, scoreHidden = false;
+  bool edited = false, scoreHidden = false, convincedMe = false;
+  int convinced = 0;
   int score = 0, vote = 0;
   String? userFlair;
   Fx? nameFx;
@@ -66,6 +67,7 @@ class Post {
   final String pond, author;
   bool locked = false, pinned = false;
   String? best; // id of the reply the author chose
+  String? outcome; // what happened later
   String? commentMode; // null, 'qa' or 'contest'
   String text;
   List<Span> fx;
