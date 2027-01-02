@@ -1,3 +1,4 @@
+import 'rank.dart';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,9 +35,9 @@ class Avatar extends StatelessWidget {
         : CustomPaint(size: Size.square(size), painter: _Face(face));
     return Semantics(
       label: 'Avatar',
-      child: ClipOval(child: SizedBox.square(dimension: size, child: photo != null && online
+      child: Ranked(name, (_, i) => rankRing(i, size, ClipOval(child: SizedBox.square(dimension: size, child: photo != null && online
           ? Image.network('$apiUrl/media/$photo', fit: BoxFit.cover, errorBuilder: (_, __, ___) => drawn)
-          : drawn)),
+          : drawn)))),
     );
   }
 }

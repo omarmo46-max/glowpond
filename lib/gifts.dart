@@ -1,3 +1,4 @@
+import 'shop.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
@@ -245,6 +246,7 @@ class _GiftsPageState extends State<GiftsPage> {
 
   Future<void> send(String id) async {
     if (busy) return;
+    if (!await ensureUnlocked(context, 'gift:$id') || !mounted) return;
     final yes = await showCupertinoDialog<bool>(
         context: context,
         builder: (d) => CupertinoAlertDialog(
@@ -297,7 +299,7 @@ class _GiftsPageState extends State<GiftsPage> {
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
                                 sending && g['locked']
-                                    ? '🔒 ${levelName(context, levels.lastIndexWhere((l) => g['need'] >= l.$1))} · ${g['need']} Glow'
+                                    ? '🔒 ${g['need']} Glow'
                                     : '× ${g['received']}',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(fontSize: 10)),

@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Auth, Db, str, userOf, vanishAt, PROFILE, oldEnough, automod } from './core';
+import { spendInText } from './shop';
 
 export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group|topic):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
@@ -140,7 +141,9 @@ export class ChatApi {
     const to = b.replyTo ? await this.db.message.findFirst({
       where: { id: str(b.replyTo, 60), room }, include: { author: { select: { username: true } } } }) : null;
     const quote = to ? `${to.author.username}: ${to.text}`.slice(0, 120) : '';
-    await this.db.message.create({ data: { room, authorId: r.userId, text: await this.moderated(room, str(b.text, 2000)), quote, expiresAt: vanishAt(thread?.vanishHours ?? 0) } });
+    const text = await this.moderated(room, str(b.text, 2000));
+    await spendInText(this.db, r.userId, text);
+    await this.db.message.create({ data: { room, authorId: r.userId, text, quote, expiresAt: vanishAt(thread?.vanishHours ?? 0) } });
     await this.db.user.update({ where: { id: r.userId }, data: { lastSeenAt: new Date() } });
     this.live.push(ids, room);
     return { ok: true };
@@ -179,7 +182,9 @@ export class ChatApi {
     }
     // A reported message keeps the text that was reported.
     if (await this.db.messageReport.count({ where: { messageId: id } })) throw new ForbiddenException('This message is under review');
-    await this.db.message.update({ where: { id }, data: { text: await this.moderated(m.room, str(b.text, 2000)), editedAt: new Date() } });
+    const text = await this.moderated(m.room, str(b.text, 2000));
+    await spendInText(this.db, r.userId, text, m.text);
+    await this.db.message.update({ where: { id }, data: { text, editedAt: new Date() } });
     this.live.push(ids, m.room);
     return { ok: true };
   }

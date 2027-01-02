@@ -4,6 +4,7 @@ import 'api.dart';
 import 'gift_flight.dart';
 import 'gifts.dart';
 import 'models.dart';
+import 'shop.dart';
 import 'theme.dart';
 
 /// Gift counts of one post and its comments: {item id: {gift: count}}.
@@ -52,6 +53,7 @@ Future<void> giveGift(BuildContext context, WidgetRef ref, {required String kind
           context: context, builder: (_) => _Picker(data['gifts'] as List));
       if (pick == null || !context.mounted) return;
       final (gift, from) = pick;
+      if (!await ensureUnlocked(context, 'gift:$gift') || !context.mounted) return;
       try {
         await api('gifts/on/$kind/$id', {'gift': gift});
       } on ApiError catch (e) {

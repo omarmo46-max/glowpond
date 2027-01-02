@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { maySee } from './users';
 import { Auth, Db, glowOf, notify, str, canRead } from './core';
+import { refundUse, spendUse } from './shop';
 
 /** System gifts only. id, emoji, Glow needed. Glow is never spent. */
 const GIFTS: [string, string, number][] = [
@@ -72,9 +73,11 @@ export class GiftApi {
       throw new HttpException('30 gifts a day is the limit', 429);
     const target = comment ? { commentId: id } : { postId: id };
     if (await this.db.contentGift.findFirst({ where: { fromId: me.id, ...target } })) throw new HttpException('You already gave a gift here', 409);
+    await spendUse(this.db, me.id, `gift:${gift[0]}`);
     try {
       await this.db.contentGift.create({ data: { fromId: me.id, gift: gift[0], ...target } });
     } catch (e: any) {
+      await refundUse(this.db, me.id, `gift:${gift[0]}`);
       // Two taps at once: the database keeps one.
       if (e.code === 'P2002') throw new HttpException('You already gave a gift here', 409);
       throw e;
@@ -112,6 +115,7 @@ export class GiftApi {
     if ((await glowOf(this.db, me.id)) < gift[2]) throw new ForbiddenException(`You need ${gift[2]} Glow for this gift`);
     const today = await this.db.gift.count({ where: { fromId: me.id, createdAt: { gt: new Date(Date.now() - 864e5) } } });
     if (today >= 10) throw new HttpException('10 gifts a day is the limit', 429);
+    await spendUse(this.db, me.id, `gift:${gift[0]}`);
     await this.db.gift.create({ data: { fromId: me.id, toId: u.id, gift: gift[0] } });
     await notify(this.db, u.id, me.id, 'gift');
     return { ok: true };

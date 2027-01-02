@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { prove, Proof, Provider } from './providers';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpException, Get, NotFoundException, Param, Post, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { spendUse } from './shop';
 import * as argon2 from 'argon2';
 import { randomBytes, randomInt } from 'crypto';
 import { secondStep } from './totp';
@@ -328,6 +329,7 @@ export class ContentApi {
     const pictures = pollPictures(b.pollImages, options.length, imageName);
     await this.check(pondId, text, series, ...options, ...alts);
     const held = !!home?.approval && (await this.member(r.userId, pondId))?.role === 'MEMBER';
+    if (sticker(b.sticker)) await spendUse(this.db, r.userId, `sticker:${b.sticker}`);
     const made = await this.db.post.create({ data: { removed: held ? PENDING : null, announceLater: at.getTime() > Date.now() + 60000, pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
@@ -459,6 +461,7 @@ export class ContentApi {
     if ((await this.db.pond.findUnique({ where: { name: p.pondId } }))?.calm && (await this.member(r.userId, p.pondId))?.role === 'MEMBER'
       && (await this.db.comment.count({ where: { postId, authorId: r.userId, createdAt: { gt: new Date(Date.now() - 60000) } } })))
       throw new HttpException('This pond is calm: one comment a minute', 429);
+    if (sticker(b.sticker)) await spendUse(this.db, r.userId, `sticker:${b.sticker}`);
     const created = await this.db.comment.create({ data: { postId, parentId, authorId: r.userId, text, sticker: sticker(b.sticker), video: videoName(b.video), image: imageName(b.image), effects: effects(b.effects, text.length, 2) } });
     // Notify only after the comment exists.
     const replied = parent?.authorId ?? p.authorId;

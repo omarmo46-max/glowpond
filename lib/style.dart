@@ -1,9 +1,9 @@
+import 'rank.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'api.dart';
 import 'effects.dart';
 import 'models.dart';
-import 'progress.dart';
 import 'theme.dart';
 
 /// Glow needed per name effect. Must match NAME_FX on the server.
@@ -18,9 +18,10 @@ class NameTag extends ConsumerWidget {
   final Fx? fx;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tag = DefaultTextStyle.merge(
+    final plain = DefaultTextStyle.merge(
         style: const TextStyle(color: violet, fontWeight: FontWeight.w600),
         child: fx == null ? Text(name) : FxText(name, [Span(0, name.length, fx!)]));
+    final tag = Ranked(name, (_, i) => rankPaint(i, plain));
     if (!ref.watch(storeProvider).bots.contains(name)) return tag;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       tag,
@@ -41,14 +42,7 @@ class Framed extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    if (frame <= 0 || frame >= levels.length) return child;
-    final color = levels[frame].$3;
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(width: 2, color: color),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: .6), blurRadius: 8)]),
-      child: child,
-    );
+    return child; // Rank frames on the avatar replaced the chosen level ring.
   }
 }
 
@@ -81,17 +75,12 @@ class StylePicker extends ConsumerWidget {
         onTap: glow < need ? null : pick);
 
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Name and frame', 'الاسم والإطار'))),
+      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Name effect', 'تأثير الاسم'))),
       child: SafeArea(child: ListView(children: [
         CupertinoListSection.insetGrouped(header: Text(t(context, 'Name effect', 'تأثير الاسم')), children: [
           option(Text(t(context, 'Plain', 'بدون')), s.nameFx == null, 0, () => save(null, s.frame)),
           for (final e in nameFxGlow.entries)
             option(NameTag(s.user ?? 'Bloop', e.key), s.nameFx == e.key, e.value, () => save(e.key, s.frame)),
-        ]),
-        CupertinoListSection.insetGrouped(header: Text(t(context, 'Avatar frame', 'إطار الأفاتار')), children: [
-          for (var i = 0; i < levels.length; i++)
-            option(Text(i == 0 ? t(context, 'No frame', 'بدون إطار') : levelName(context, i), style: TextStyle(color: i == 0 ? null : levels[i].$3)),
-                s.frame == i, levels[i].$1, () => save(s.nameFx, i)),
         ]),
       ])),
     );

@@ -16,6 +16,7 @@ import 'me.dart';
 import 'models.dart';
 import 'ponds.dart';
 import 'progress.dart';
+import 'rank.dart';
 import 'theme.dart';
 
 /// Animated backgrounds: fireflies, ripples, bubbles, aurora.
@@ -133,7 +134,6 @@ class _UserPageState extends ConsumerState<UserPage> {
     final own = s.user == name;
     final posts = s.visible.where((p) => p.author == name).toList()..sort((a, b) => a.age - b.age);
     final glow = (info['glow'] ?? posts.fold<int>(0, (n, p) => n + p.total)) as int;
-    final level = levels.lastWhere((l) => glow >= l.$1, orElse: () => levels.first);
     final avatar = own ? s.avatar : List<int>.from(info['avatar'] ?? (posts.isEmpty ? [] : posts.first.avatar));
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(
@@ -151,7 +151,8 @@ class _UserPageState extends ConsumerState<UserPage> {
                 painter: Banner3(info['banner'] ?? 0, v),
                 child: Center(child: Avatar(avatar, size: 96, photo: own ? s.photo : info['photo'], name: name)))))),
         const SizedBox(height: 8),
-        Text('${levelName(context, levels.indexOf(level))} · Glow $glow', textAlign: TextAlign.center, style: TextStyle(color: level.$3)),
+        if (online && info.isNotEmpty) RankFlair(name, key: ValueKey('rank-$name')),
+        Text('Glow $glow', textAlign: TextAlign.center),
         if (online && info.isNotEmpty && info['limited'] != true) GiftShelf(name, key: ValueKey('$name-$giftVisit'), onOpen: () => openGifts(name, own)),
         if (online && info.isNotEmpty)
           CupertinoButton(

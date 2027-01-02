@@ -8,6 +8,7 @@ import 'words.dart';
 import 'dart:async';
 import 'welcome.dart';
 import 'packs.dart';
+import 'wallet.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'browse.dart';
@@ -343,6 +344,7 @@ class Settings extends ConsumerWidget {
           _nav(context, CupertinoIcons.compass, t(context, 'Tools', 'الأدوات'), () => const Tools()),
           _nav(context, CupertinoIcons.search, t(context, 'Explore', 'استكشاف'), () => const Explore()),
           _nav(context, CupertinoIcons.drop, t(context, 'Ponds', 'البرك'), () => const Ponds()),
+          _nav(context, CupertinoIcons.creditcard, t(context, 'My wallet', 'محفظتي'), () => const WalletPage()),
           _nav(context, CupertinoIcons.square_stack_3d_up, t(context, 'Sticker store', 'متجر الملصقات'), () => const StickerStore()),
           CupertinoListTile(
               leading: const Icon(CupertinoIcons.flame),

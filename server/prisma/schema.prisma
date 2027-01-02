@@ -47,6 +47,8 @@ model User {
   suspendedAt DateTime?
   role        String    @default("") // staff role on the web dashboard
   complaints  Complaint[]
+  wallet      Wallet?
+  unlocks     Unlock[]
   consents    Consent[]
   renamedAt   DateTime?
   dmPolicy    String    @default("all") // all, following, none
@@ -543,4 +545,23 @@ model CapsuleReport {
   reason     String
   capsule    Capsule @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
   @@id([capsuleId, reporterId])
+}
+
+model Wallet {
+  userId     String @id
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bonus      Int    @default(0)
+  spent      Int    @default(0)
+  claimedDay String @default("")
+  xp         Int    @default(0)
+  quests     String @default("")
+}
+
+model Unlock {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item   String
+  uses   Int
+
+  @@id([userId, item])
 }
