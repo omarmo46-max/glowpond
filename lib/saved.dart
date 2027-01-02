@@ -94,6 +94,6 @@ class SavedRow extends StatelessWidget {
         trailing: CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: onRemove,
-            child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove')),
+            child: Icon(CupertinoIcons.delete, semanticLabel: t(context, 'Remove', 'إزالة'))),
       );
 }

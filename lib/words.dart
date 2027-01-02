@@ -66,7 +66,7 @@ class _MutedState extends ConsumerState<MutedWords> {
               trailing: CupertinoButton(
                   padding: EdgeInsets.zero,
                   onPressed: () => s.change(() => s.muted.remove(word)),
-                  child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
+                  child: Icon(CupertinoIcons.delete, semanticLabel: t(context, 'Remove', 'إزالة')))),
         const SizedBox(height: 24),
         Text(t(context, 'Mute ponds (home feed only)', 'كتم برك (من الرئيسية فقط)'),
             style: const TextStyle(fontWeight: FontWeight.w700)),

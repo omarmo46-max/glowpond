@@ -305,7 +305,7 @@ class _EventsState extends ConsumerState<_Events> {
               trailing: CupertinoButton(
                   padding: EdgeInsets.zero,
                   onPressed: () => s.change(() => s.flags.remove(event)),
-                  child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove')));
+                  child: Icon(CupertinoIcons.delete, semanticLabel: t(context, 'Remove', 'إزالة'))));
         }),
     ]);
   }
