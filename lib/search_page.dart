@@ -166,7 +166,7 @@ class _SearchState extends ConsumerState<Search> {
                       final s = ref.read(storeProvider);
                       s.change(() => s.searches.remove(words));
                     },
-                    child: Icon(CupertinoIcons.delete, semanticLabel: t(context, 'Remove', 'إزالة')))),
+                    child: const Icon(CupertinoIcons.delete, semanticLabel: 'Remove'))),
         if (didYouMean(q, [...ref.watch(storeProvider).ponds.keys, for (final e in trendingTags(ref.watch(storeProvider).visible)) e.key])
             case final guess?)
           CupertinoButton(

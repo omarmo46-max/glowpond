@@ -91,12 +91,12 @@ class _FullVideoState extends State<FullVideo> {
                         child: VideoPlayer(p))))),
         CupertinoButton(
             onPressed: () => Navigator.pop(context),
-            child: Icon(CupertinoIcons.xmark, color: white, semanticLabel: t(context, 'Close', 'إغلاق'))),
+            child: const Icon(CupertinoIcons.xmark, color: white, semanticLabel: 'Close')),
         Align(
             alignment: Alignment.topRight,
             child: CupertinoButton(
                 onPressed: () => setState(() => turns = 1 - turns),
-                child: Icon(CupertinoIcons.rotate_right, color: white, semanticLabel: t(context, 'Rotate', 'تدوير')))),
+                child: const Icon(CupertinoIcons.rotate_right, color: white, semanticLabel: 'Rotate'))),
       ])),
     );
   }

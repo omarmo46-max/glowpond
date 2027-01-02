@@ -40,7 +40,7 @@ class _PondsState extends ConsumerState<Ponds> {
         .toList()
       ..sort();
     return CupertinoPageScaffold(
-      navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Ponds', 'البرك'))),
+      navigationBar: const CupertinoNavigationBar(middle: Text('Ponds')),
       child: SafeArea(child: ListView(children: [
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),

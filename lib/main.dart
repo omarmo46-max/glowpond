@@ -177,7 +177,7 @@ class _ShellState extends State<Shell> {
   Widget layout(BuildContext context) {
     final items = [
       (CupertinoIcons.house_fill, t(context, 'Home', 'الرئيسية')),
-      (CupertinoIcons.circle_grid_hex_fill, t(context, 'Ponds', 'البرك')),
+      (CupertinoIcons.circle_grid_hex_fill, 'Ponds'),
       (CupertinoIcons.search, t(context, 'Search', 'بحث')),
       (CupertinoIcons.chat_bubble_2_fill, t(context, 'Chat', 'الدردشة')),
       (CupertinoIcons.gear_solid, t(context, 'Settings', 'الإعدادات')),

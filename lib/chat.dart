@@ -535,7 +535,7 @@ class _RoomState extends ConsumerState<Room> {
           trailing: CupertinoButton(
               padding: EdgeInsets.zero,
               onPressed: () => setState(() => find = find == null ? '' : null),
-              child: Icon(CupertinoIcons.search, semanticLabel: t(context, 'Search chat', 'البحث في المحادثة')))),
+              child: const Icon(CupertinoIcons.search, semanticLabel: 'Search chat'))),
       child: SafeArea(child: Column(children: [
         if (find != null)
           Padding(padding: const EdgeInsets.all(8),
@@ -546,7 +546,7 @@ class _RoomState extends ConsumerState<Room> {
             const Icon(CupertinoIcons.pin_fill, size: 16, color: yellow),
             const SizedBox(width: 8),
             Expanded(child: Text(pinned!, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            CupertinoButton(onPressed: () => pin(null), child: Icon(CupertinoIcons.xmark, size: 16, semanticLabel: t(context, 'Unpin', 'إلغاء التثبيت'))),
+            CupertinoButton(onPressed: () => pin(null), child: const Icon(CupertinoIcons.xmark, size: 16, semanticLabel: 'Unpin')),
           ]),
         if (widget.dm != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           if (request) action(t(context, 'Accept', 'قبول'), 'accept', false),
@@ -617,7 +617,7 @@ class _RoomState extends ConsumerState<Room> {
             Expanded(child: Text('↩ ${replying!.$1}: ${replying!.$2}', maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: teal))),
             CupertinoButton(onPressed: () => setState(() => replying = null),
-                child: Icon(CupertinoIcons.xmark_circle_fill, semanticLabel: t(context, 'Cancel reply', 'إلغاء الرد'))),
+                child: const Icon(CupertinoIcons.xmark_circle_fill, semanticLabel: 'Cancel reply')),
           ]),
         if (!request) Padding(padding: const EdgeInsets.all(8), child: CupertinoTextField(
             controller: input, onSubmitted: send, onChanged: typed, maxLength: 2000,
@@ -628,7 +628,7 @@ class _RoomState extends ConsumerState<Room> {
                     final name = await pickSticker(context);
                     if (name != null && mounted) await send(':$name:');
                   },
-                  child: Icon(CupertinoIcons.smiley, semanticLabel: t(context, 'Stickers', 'الملصقات'))),
+                  child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
               if (online)
                 CupertinoButton(
                     padding: const EdgeInsets.all(8),

@@ -77,7 +77,7 @@ class _FeedState extends ConsumerState<Feed> {
   Widget bell(BuildContext context) => CupertinoButton(
       padding: EdgeInsets.zero,
       onPressed: () => _open(context, const Alerts()),
-      child: Icon(CupertinoIcons.bell, semanticLabel: t(context, 'Notifications', 'الإشعارات')));
+      child: const Icon(CupertinoIcons.bell, semanticLabel: 'Notifications'));
 
   Widget actions(BuildContext context, Store s) => Row(mainAxisSize: MainAxisSize.min, children: [
         CupertinoButton(
@@ -225,15 +225,6 @@ class _FeedState extends ConsumerState<Feed> {
   }
 }
 
-/// What a screen reader says for a post or comment button.
-String _spoken(BuildContext c, String label) => switch (label) {
-      'More' => t(c, label, 'المزيد'),
-      'Ripple Up' => t(c, label, 'موجة لأعلى'),
-      'Ripple Down' => t(c, label, 'موجة لأسفل'),
-      'Free award' => t(c, label, 'جائزة مجانية'),
-      _ => label,
-    };
-
 class PostCard extends ConsumerWidget {
   const PostCard(this.post, {super.key, this.full = false});
   final Post post;
@@ -254,7 +245,7 @@ class PostCard extends ConsumerWidget {
             scale: color == null ? 1 : 1.22,
             duration: Duration(milliseconds: still(context) ? 0 : 450),
             curve: Curves.elasticOut,
-            child: Icon(i, size: 18, semanticLabel: _spoken(context, label), color: color ?? CupertinoTheme.of(context).textTheme.textStyle.color)));
+            child: Icon(i, size: 18, semanticLabel: label, color: color ?? CupertinoTheme.of(context).textTheme.textStyle.color)));
     // Outlined capsule around a group of actions.
     final line = CupertinoColors.systemGrey.withOpacity(.3);
     Widget pill(List<Widget> items) => Container(
@@ -585,7 +576,7 @@ class _PostPageState extends ConsumerState<PostPage> {
   Widget arrow(Comment c, int value, IconData icon, String label, Color color) => CupertinoButton(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       onPressed: () => rate(c, value),
-      child: Icon(icon, size: 18, semanticLabel: _spoken(context, label), color: c.vote == value ? color : null));
+      child: Icon(icon, size: 18, semanticLabel: label, color: c.vote == value ? color : null));
 
   @override
   void initState() {
@@ -955,7 +946,7 @@ class _PostPageState extends ConsumerState<PostPage> {
               prefix: TextFieldTapRegion(
                   child: CupertinoButton(
                       onPressed: pickEffect,
-                      child: Icon(CupertinoIcons.sparkles, semanticLabel: t(context, 'Text effects', 'تأثيرات النص')))),
+                      child: const Icon(CupertinoIcons.sparkles, semanticLabel: 'Text effects'))),
               suffix: CupertinoButton(
                   onPressed: () async {
                     if (ref.read(storeProvider).user == null) {
@@ -972,7 +963,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                           .add(Comment(s.user!, '')..sticker = name));
                     }
                   },
-                  child: Icon(CupertinoIcons.smiley, semanticLabel: t(context, 'Stickers', 'الملصقات'))),
+                  child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
               placeholder: widget.post.locked
                   ? t(context, 'Comments are locked', 'التعليقات مقفلة')
                   : t(context, 'Join the conversation', 'انضم للمحادثة'),

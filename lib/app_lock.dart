@@ -72,7 +72,7 @@ class _PadState extends State<PinPad> {
             key('0'),
             SizedBox(width: 84, child: CupertinoButton(
                 onPressed: () => setState(() => pin = pin.isEmpty ? '' : pin.substring(0, pin.length - 1)),
-                child: Icon(CupertinoIcons.delete_left, semanticLabel: t(context, 'Delete', 'حذف')))),
+                child: const Icon(CupertinoIcons.delete_left, semanticLabel: 'Delete'))),
           ]),
         ])),
         if (widget.footer != null) widget.footer!,
