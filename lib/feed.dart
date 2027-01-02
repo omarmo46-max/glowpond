@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account.dart';
 import 'api.dart';
+import 'blocked.dart';
 import 'bloop.dart';
 import 'decorate.dart';
 import 'draft.dart';
@@ -39,6 +40,16 @@ import 'theme.dart';
 
 void _open(BuildContext c, Widget page) =>
     Navigator.of(c, rootNavigator: true).push(CupertinoPageRoute(builder: (_) => page));
+
+/// Runs [call] after the screen already changed, and puts it back if the server says no.
+Future<void> _orUndo(BuildContext context, Store s, VoidCallback undo, Future<void> Function() call) async {
+  var ok = !online;
+  await sync(context, () async {
+    await call();
+    ok = true;
+  });
+  if (!ok) s.change(undo);
+}
 
 String postType(Post p) => p.video != null
     ? 'video'
@@ -275,7 +286,11 @@ class PostCard extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   onPressed: () {
                     s.change(() => s.following.add(post.author));
-                    sync(context, () => api('users/${post.author}/follow', {}));
+                    _orUndo(context, s, () => s.following.remove(post.author), () async {
+                      // The server toggles, so its answer is what counts.
+                      final r = await api('users/${post.author}/follow', {});
+                      s.change(() => r['following'] == true ? s.following.add(post.author) : s.following.remove(post.author));
+                    });
                   },
                   child: Text(t(context, 'Follow', 'متابعة'))),
             button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full)),
@@ -315,8 +330,9 @@ class PostCard extends ConsumerWidget {
                 _open(context, const SignUp());
                 return;
               }
-              s.change(() => post.vote = post.vote == 1 ? 0 : 1);
-              sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
+              final before = post.vote;
+              s.change(() => post.vote = before == 1 ? 0 : 1);
+              _orUndo(context, s, () => post.vote = before, () => api('posts/${post.id}/vote', {'value': post.vote}));
             }, post.vote == 1 ? yellow : null),
             Ripple(post.vote, child: AnimatedSwitcher(
                 duration: Duration(milliseconds: still(context) ? 0 : 250),
@@ -330,8 +346,9 @@ class PostCard extends ConsumerWidget {
                 _open(context, const SignUp());
                 return;
               }
-              s.change(() => post.vote = post.vote == -1 ? 0 : -1);
-              sync(context, () => api('posts/${post.id}/vote', {'value': post.vote}));
+              final before = post.vote;
+              s.change(() => post.vote = before == -1 ? 0 : -1);
+              _orUndo(context, s, () => post.vote = before, () => api('posts/${post.id}/vote', {'value': post.vote}));
             }, post.vote == -1 ? violet : null),
             ]),
             pill([CupertinoButton(
@@ -355,12 +372,17 @@ class PostCard extends ConsumerWidget {
               }
               fireflies(context);
               toast(context, t(context, 'Fireflies sent ✨', 'اليراعات وصلت ✨'));
-              sync(context, () => api('posts/${post.id}/award', {}));
+              final note = 'Firefly award sent to ${post.author}';
               s.change(() {
                 post.awarded = true;
                 post.awards++;
-                s.notes.insert(0, 'Firefly award sent to ${post.author}');
+                s.notes.insert(0, note);
               });
+              _orUndo(context, s, () {
+                post.awarded = false;
+                post.awards--;
+                s.notes.remove(note);
+              }, () => api('posts/${post.id}/award', {}));
             }, post.awarded ? yellow : null),
             if (post.awards > 0) Image.asset('assets/art/award_lotus.webp', width: 22, height: 22, semanticLabel: 'Awards'),
             if (post.awards > 0) Padding(padding: const EdgeInsetsDirectional.only(start: 4, end: 10), child: Text('${post.awards}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
@@ -382,9 +404,10 @@ class PostCard extends ConsumerWidget {
                 _open(context, const SignUp());
                 return;
               }
-              s.change(() => post.saved = !post.saved);
+              final before = post.saved;
+              s.change(() => post.saved = !before);
               toast(context, post.saved ? t(context, 'Saved ✓', 'تم الحفظ ✓') : t(context, 'Removed from saved', 'أزيل من المحفوظات'));
-              sync(context, () => api('posts/${post.id}/save', {'saved': post.saved}));
+              _orUndo(context, s, () => post.saved = before, () => api('posts/${post.id}/save', {'saved': !before}));
             })]),
           ]),
         ])),
@@ -552,6 +575,8 @@ class _PostPageState extends ConsumerState<PostPage> {
       await api('posts/${widget.post.id}/comments',
           {'text': text, 'sticker': sticker, 'video': video, 'image': image, 'parentId': replyTo?.id, 'effects': spansJson(fx)});
       ok = true;
+      // A sticker or media reply ends the reply too, not only text.
+      if (mounted) setState(() => replyTo = null);
       await loadComments(s, widget.post);
     });
     return ok;
@@ -633,8 +658,15 @@ class _PostPageState extends ConsumerState<PostPage> {
     }
     if (pick == 'reply') setState(() => replyTo = c);
     if (pick == 'edit') await edit(c);
-    if (pick == 'report') await sync(context, () => api('comments/${c.id}/report', {'reason': 'abuse'}));
-    if (pick == 'delete') {
+    if (pick == 'report') {
+      await sync(context, () async {
+        await api('comments/${c.id}/report', {'reason': 'abuse'});
+        if (mounted) toast(context, t(context, 'Report sent', 'تم إرسال البلاغ'));
+      });
+    }
+    if (pick == 'delete' &&
+        mounted &&
+        await sure(context, t(context, 'Delete this comment?', 'تحذف التعليق؟'), t(context, 'Delete', 'حذف')) && mounted) {
       if (!online) {
         s.change(() => c.deleted = true);
       } else if (c.id != null) {
@@ -982,8 +1014,38 @@ class _ComposerState extends ConsumerState<Composer> {
     if (next != null) setState(() => spans = next);
   }
 
+  /// Typed text that is not in a draft yet is not thrown away by going back.
+  Future<void> leave() async {
+    final choice = await showCupertinoDialog<String>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(title: Text(t(c, 'Keep this post?', 'تحتفظ بالمنشور؟')), actions: [
+              CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(c, 'save'), child: Text(t(c, 'Save draft', 'حفظ كمسودة'))),
+              CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(c, 'drop'), child: Text(t(c, 'Discard', 'تجاهل'))),
+              CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
+            ]));
+    if (choice == null || !mounted) return;
+    if (choice == 'save') {
+      try {
+        await saveDraft();
+      } catch (e) {
+        debugPrint('$e');
+        if (mounted) toast(context, t(context, 'Could not save', 'تعذر الحفظ'));
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
+  Widget build(BuildContext context) => PopScope(
+        canPop: input.text.trim().isEmpty || savedNote,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) leave();
+        },
+        child: _editor(context),
+      );
+
+  Widget _editor(BuildContext context) => CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(
           middle: Text(t(context, 'New post', 'منشور جديد')),
           trailing: CupertinoButton(
@@ -1082,13 +1144,25 @@ class _ComposerState extends ConsumerState<Composer> {
               onPressed: () => setState(() => video = null),
               child: Text(t(context, 'Remove video', 'إزالة الفيديو'))),
           for (final n in images) PostImage(n, alt: altFor(n).text),
-          for (final (i, n) in pictures.indexed)
+          for (final (i, n) in pictures.indexed) ...[
+            CupertinoButton(
+                onPressed: () => setState(() {
+                      savedNote = false;
+                      images = [...images];
+                      if (n == image) {
+                        image = images.isEmpty ? null : images.removeAt(0);
+                      } else {
+                        images.remove(n);
+                      }
+                    }),
+                child: Text(t(context, 'Remove photo ${i + 1}', 'إزالة الصورة ${i + 1}'))),
             Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: CupertinoTextField(
                     controller: altFor(n),
                     maxLength: 200,
                     placeholder: t(context, 'Describe photo ${i + 1} for screen readers', 'صف الصورة ${i + 1} لقارئ الشاشة'))),
+          ],
           CupertinoTextField(controller: linkInput, keyboardType: TextInputType.url,
               placeholder: t(context, 'Link (https://...)', 'رابط (https://...)')),
           const SizedBox(height: 8),

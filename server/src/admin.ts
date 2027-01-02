@@ -1,4 +1,4 @@
-import { BadRequestException, Body, CanActivate, Controller, ExecutionContext, Get, Injectable, Post, Query, Req, Param, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, CanActivate, Controller, ExecutionContext, Get, Injectable, NotFoundException, Post, Query, Req, Param, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'crypto';
@@ -143,7 +143,8 @@ export class AdminApi {
   async suspend(@Req() r: any, @Body() b: any) {
     const id = str(b.id, 50);
     if (await roleOf(this.db, id)) throw new BadRequestException('Staff cannot be suspended; remove the role first');
-    await this.db.user.update({ where: { id }, data: { suspendedAt: b.suspended === true ? new Date() : null } });
+    const done = await this.db.user.updateMany({ where: { id }, data: { suspendedAt: b.suspended === true ? new Date() : null } });
+    if (!done.count) throw new NotFoundException('No such user');
     await this.log(r.userId, b.suspended === true ? 'user.suspend' : 'user.restore', id);
     return { ok: true };
   }
@@ -156,7 +157,8 @@ export class AdminApi {
 
   @Post('pond')
   async pond(@Req() r: any, @Body() b: any) {
-    await this.db.pond.update({ where: { name: str(b.name, 50) }, data: { closed: b.closed === true } });
+    const done = await this.db.pond.updateMany({ where: { name: str(b.name, 50) }, data: { closed: b.closed === true } });
+    if (!done.count) throw new NotFoundException('No such pond');
     await this.log(r.userId, b.closed === true ? 'pond.close' : 'pond.reopen', str(b.name, 50));
     return { ok: true };
   }
@@ -172,11 +174,21 @@ export class AdminApi {
     const flagged = await this.db.messageReport.findMany();
     const messages = await this.db.message.findMany({ where: { id: { in: flagged.map((f) => f.messageId) } } });
     const comments = await this.db.commentReport.findMany({ include: { comment: true } });
-    return [
-      ...comments.map((r) => ({ type: 'comment', id: r.commentId, text: r.comment.text, reason: r.reason })),
-      ...posts.map((r) => ({ type: 'post', id: r.postId, text: r.post.text, reason: r.reason })),
-      ...messages.map((m) => ({ type: 'message', id: m.id, text: m.text, reason: 'abuse' })),
-    ];
+    // One card per item, most reported first.
+    const items = new Map<string, { type: string; id: string; text: string; reason: string; count: number }>();
+    const add = (type: string, id: string, text: string, reason: string) => {
+      const x = items.get(type + id);
+      if (!x) return items.set(type + id, { type, id, text, reason, count: 1 });
+      x.count++;
+      if (!x.reason.split(' | ').includes(reason)) x.reason += ' | ' + reason;
+    };
+    for (const r of comments) add('comment', r.commentId, r.comment.text, r.reason);
+    for (const r of posts) add('post', r.postId, r.post.text, r.reason);
+    for (const f of flagged) {
+      const m = messages.find((x) => x.id === f.messageId);
+      if (m) add('message', m.id, m.text, f.reason);
+    }
+    return [...items.values()].sort((a, b) => b.count - a.count);
   }
 
   @Post('resolve')
@@ -188,7 +200,7 @@ export class AdminApi {
       if (remove) await this.db.post.updateMany({ where: { id }, data: { removed: 'Removed by admin' } });
       await this.db.report.deleteMany({ where: { postId: id } });
     } else if (b.type === 'comment') {
-      if (remove) await this.db.comment.updateMany({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null } });
+      if (remove) await this.db.comment.updateMany({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null, image: null, video: null } });
       await this.db.commentReport.deleteMany({ where: { commentId: id } });
     } else {
       if (remove) await this.db.message.deleteMany({ where: { id } });

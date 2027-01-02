@@ -91,7 +91,8 @@ class _ModerationState extends State<Moderation> {
             middle: Text(widget.pond == null ? t(context, 'Appeals', 'الاستئناف') : 'p/${widget.pond}')),
         child: SafeArea(
             child: data == null
-                ? const Center(child: CupertinoActivityIndicator())
+                // Tapping tries again when the first load failed.
+                ? Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
                 : ListView(children: widget.pond == null ? mine() : tools())),
       );
 }

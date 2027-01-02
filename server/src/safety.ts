@@ -43,6 +43,7 @@ export async function retention(db: Db, now = Date.now()) {
   const before = (days: number) => new Date(now - days * 86400000);
   await db.session.deleteMany({ where: { lastAt: { lt: before(30) } } });
   await db.resetCode.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
+  await db.verifyCode.deleteMany({ where: { expiresAt: { lt: new Date(now) } } });
   await db.notice.deleteMany({ where: { createdAt: { lt: before(90) } } });
   await db.clientError.deleteMany({ where: { createdAt: { lt: before(30) } } });
   await db.complaint.deleteMany({ where: { done: true, createdAt: { lt: before(180) } } });

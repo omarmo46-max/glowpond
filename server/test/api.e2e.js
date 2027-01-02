@@ -182,3 +182,52 @@ test('a deleted owner hands the pond to the longest-serving moderator', async ()
   const members = (await call(`ponds/${name}/members`, { token: b })).data.members;
   assert.deepEqual(members.map((m) => [m.username, m.role]), [[`mod_${run}`, 'OWNER'], [`mem_${run}`, 'MEMBER']]);
 });
+
+test('sign-in hardening: codes, emails and recovery codes', async () => {
+  const { PrismaClient } = require('@prisma/client');
+  const { totpAt } = require('../dist/totp');
+  const a = await register('sec');
+  const bad = await call('auth/register', { body: { username: `nomail_${run}`, email: 'not-an-email', password: 'password-1', birthDate: '2000-01-01' } });
+  assert.equal(bad.status, 400);
+
+  const db = new PrismaClient();
+  try {
+    const where = { username: `sec_${run}` };
+    const user = await db.user.findUniqueOrThrow({ where });
+    // A code mailed to the old address is dropped when the address changes.
+    await call('account/verify/send', { token: a, body: {} });
+    assert.equal(await db.verifyCode.count({ where: { userId: user.id } }), 1);
+    assert.equal((await call('account/email', { token: a, body: { email: `new_${run}@test.dev`, password: 'password-1' } })).status, 201);
+    assert.equal(await db.verifyCode.count({ where: { userId: user.id } }), 0);
+
+    // Renewing recovery codes needs 2FA on, proof and a current code.
+    assert.equal((await call('account/2fa/recovery', { token: a, body: { password: 'password-1', code: '000000' } })).status, 400);
+    const { secret } = (await call('account/2fa/setup', { token: a, body: { password: 'password-1' } })).data;
+    const { codes } = (await call('account/2fa/enable', { token: a, body: { code: totpAt(secret, Math.floor(Date.now() / 30000)) } })).data;
+    assert.equal((await call('account/2fa/recovery', { token: a, body: { password: 'wrong-pass', code: codes[0] } })).status, 400);
+    const renewed = await call('account/2fa/recovery', { token: a, body: { password: 'password-1', code: codes[0] } });
+    assert.equal(renewed.status, 201);
+    assert.equal(renewed.data.codes.length, 8);
+    assert.equal((await call('account/2fa/disable', { token: a, body: { password: 'password-1', code: codes[1] } })).status, 400);
+
+    // A reset on a never-verified account drops sign-ins somebody else may have linked.
+    await db.user.update({ where, data: { googleId: `squat-${run}`, totp: null, recovery: [] } });
+    const email = `new_${run}@test.dev`;
+    await call('auth/forgot', { body: { email } });
+    if (!process.env.CODE_LOG) return;
+    await new Promise((r) => setTimeout(r, 500));
+    const code = require('node:fs').readFileSync(process.env.CODE_LOG, 'utf8').split(`[mail to ${email}]`).pop().match(/code is (\d{6})/)[1];
+    assert.equal((await call('auth/reset', { body: { email, code, password: 'password-9' } })).status, 201);
+    assert.equal((await db.user.findUniqueOrThrow({ where })).googleId, null);
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test('blocks apply to follow and search', async () => {
+  const a = await register('fa'), b = await register('fb');
+  await call(`users/fb_${run}/block`, { token: a, body: {} });
+  assert.equal((await call(`users/fa_${run}/follow`, { token: b, body: {} })).status, 403);
+  assert.deepEqual((await call(`search?q=fa_${run}`, { token: b })).data.users, []);
+  assert.deepEqual((await call(`search?q=fb_${run}`, { token: a })).data.users, []);
+});

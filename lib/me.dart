@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'smart.dart';
 import 'pond_hub.dart';
 import 'api.dart';
+import 'blocked.dart';
 import 'invites.dart';
 import 'weekly.dart';
 import 'theme.dart';
@@ -151,10 +152,14 @@ class _InboxState extends State<Inbox> {
               subtitle: Text('p/${p['pondId']} · ${DateTime.parse(p['createdAt']).toLocal().toString().substring(0, 16)}'),
               trailing: CupertinoButton(
                   child: Text(t(context, 'Cancel', 'إلغاء')),
-                  onPressed: () => sync(context, () async {
-                        await api('me/scheduled/${p['id']}/cancel', {});
-                        await load();
-                      }))),
+                  onPressed: () async {
+                    if (!await sure(context, t(context, 'Cancel this scheduled post?', 'تلغي المنشور المجدول؟'), t(context, 'Delete it', 'احذفه'))) return;
+                    if (!context.mounted) return;
+                    await sync(context, () async {
+                      await api('me/scheduled/${p['id']}/cancel', {});
+                      await load();
+                    });
+                  })),
       ])),
     );
   }

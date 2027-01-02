@@ -78,6 +78,7 @@ class _AppState extends ConsumerState<GlowpondApp> {
   @override
   void dispose() {
     rest?.cancel();
+    party?.cancel();
     super.dispose();
   }
 
@@ -409,7 +410,11 @@ class Settings extends ConsumerWidget {
                       .push(CupertinoPageRoute<void>(builder: (_) => Accounts(ref.read(storeProvider))))),
             CupertinoListTile(
                 title: Text(t(context, 'Log out', 'تسجيل الخروج')),
-                onTap: () => signOut(ref.read(storeProvider))),
+                onTap: () async {
+                  if (await sure(context, t(context, 'Log out?', 'تسجيل الخروج؟'), t(context, 'Log out', 'خروج')) && context.mounted) {
+                    await signOut(ref.read(storeProvider));
+                  }
+                }),
             CupertinoListTile(
                 title: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين')),
                 trailing: const CupertinoListTileChevron(),

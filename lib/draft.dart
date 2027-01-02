@@ -41,11 +41,25 @@ class Draft {
       );
 }
 
+/// Throws when storage cannot be read, so a save never replaces drafts it could not see.
+/// One damaged draft is skipped instead of hiding the rest.
+Future<List<Draft>> _read(String? user) async {
+  final raw = await _vault.read(key: 'drafts_$user');
+  final out = <Draft>[];
+  for (final j in raw == null ? const [] : jsonDecode(raw) as List) {
+    try {
+      out.add(Draft.fromJson(j));
+    } catch (e) {
+      debugPrint('$e');
+    }
+  }
+  return out;
+}
+
 /// Drafts stay on this device, one list per account.
 Future<List<Draft>> loadDrafts(String? user) async {
   try {
-    final raw = await _vault.read(key: 'drafts_$user');
-    return raw == null ? [] : [for (final j in jsonDecode(raw)) Draft.fromJson(j)];
+    return await _read(user);
   } catch (e) {
     debugPrint('$e');
     return [];
@@ -57,12 +71,12 @@ Future<void> _write(String? user, List<Draft> all) =>
 
 /// Newest first; saving the same draft again replaces it.
 Future<void> putDraft(String? user, Draft draft) async {
-  final rest = (await loadDrafts(user)).where((d) => d.id != draft.id);
+  final rest = (await _read(user)).where((d) => d.id != draft.id);
   await _write(user, [draft, ...rest].take(maxDrafts).toList());
 }
 
 Future<void> removeDraft(String? user, int id) async =>
-    _write(user, (await loadDrafts(user)).where((d) => d.id != id).toList());
+    _write(user, (await _read(user)).where((d) => d.id != id).toList());
 
 /// Pops with the chosen draft.
 class Drafts extends StatefulWidget {

@@ -56,7 +56,11 @@ class _HubState extends State<PondHub> {
   Future<void> edit(String key, String title, [String initial = '']) async {
     final value = await _ask(context, title, initial);
     if (value == null || !mounted) return;
-    await save({key: key == 'minGlow' ? int.tryParse(value) ?? 0 : value});
+    if (key != 'minGlow') return save({key: value});
+    // A typo must not silently reset the limit to zero.
+    final n = int.tryParse(value);
+    if (n == null || n < 0 || n > 100000) return toast(context, t(context, 'Enter a number from 0 to 100000', 'اكتب رقم من 0 إلى 100000'));
+    await save({key: n});
   }
 
   Future<void> pickNumber(String key, String title, Map<int, String> options) async {
@@ -94,7 +98,8 @@ class _HubState extends State<PondHub> {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text('p/${widget.pond}')),
       child: SafeArea(child: i == null
-          ? const Center(child: CupertinoActivityIndicator())
+          // Tapping tries again when the first load failed.
+          ? Center(child: CupertinoButton(onPressed: load, child: const CupertinoActivityIndicator()))
           : ListView(children: [
               if (i['restricted'] == true && i['mayPost'] != true) ...[
                 text(t(context, 'Only approved members can post here. Everyone joined can comment.',

@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'blocked.dart';
 import 'motion.dart';
 import 'theme.dart';
 import 'topics.dart';
@@ -68,6 +69,10 @@ class _GroupsState extends State<Groups> {
     if (pick == 'topics') {
       await Navigator.of(context, rootNavigator: true)
           .push(CupertinoPageRoute<void>(builder: (_) => Topics('${g['id']}', '${g['name']}')));
+      return;
+    }
+    if (pick == 'leave' &&
+        (!await sure(context, t(context, 'Leave ${g['name']}?', 'تغادر ${g['name']}؟'), t(context, 'Leave', 'مغادرة')) || !mounted)) {
       return;
     }
     String? who;

@@ -91,6 +91,17 @@ export class TotpApi {
     return { codes };
   }
 
+  /** Replaces all recovery codes. Needs proof of ownership and a current code. */
+  @Post('recovery') @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async renew(@Req() r: any, @Body() b: any) {
+    const u = await this.user(r.userId, b ?? {});
+    if (!u.totp) throw new BadRequestException('Two-factor sign-in is off');
+    try { await secondStep(this.db, u, b.code); } catch (e: any) { throw new BadRequestException(e.message); }
+    const codes = Array.from({ length: 8 }, () => randomBytes(5).toString('hex'));
+    await this.db.user.update({ where: { id: u.id }, data: { recovery: codes.map(sha) } });
+    return { codes };
+  }
+
   @Post('disable') @Throttle({ default: { limit: 5, ttl: 60000 } })
   async disable(@Req() r: any, @Body() b: any) {
     const u = await this.user(r.userId, b ?? {});

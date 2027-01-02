@@ -202,7 +202,7 @@ class _FinishState extends ConsumerState<_FinishSocial> {
                     if (context.mounted) Navigator.pop(context);
                   } catch (e) {
                     debugPrint('$e');
-                    if (context.mounted) toast(context, t(context, 'Try another username', 'جرّب اسماً آخر'));
+                    if (context.mounted) toast(context, errorText(context, e)); // A taken name, age or network: say which.
                   }
                 }
               : null,

@@ -22,7 +22,7 @@ class SignUp extends ConsumerStatefulWidget {
 }
 
 class _SignUpState extends ConsumerState<SignUp> {
-  var name = '', email = '', password = '', totp = '';
+  var name = '', email = '', password = '';
   DateTime? birth;
   var agreed = false;
   final picks = <String>{};
@@ -71,7 +71,6 @@ class _SignUpState extends ConsumerState<SignUp> {
         if (online) ...[
           CupertinoTextField(placeholder: 'Email', onChanged: (v) => email = v.trim()),
           CupertinoTextField(placeholder: 'Password (8+)', obscureText: true, onChanged: (v) => password = v),
-          CupertinoTextField(placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)'), onChanged: (v) => totp = v.trim()),
           CupertinoButton(
               onPressed: () => Navigator.of(context).push(
                   CupertinoPageRoute<void>(builder: (_) => const ForgotPassword())),
@@ -115,10 +114,15 @@ class _SignUpState extends ConsumerState<SignUp> {
                   if (online) {
                     var ok = false;
                     await sync(context, () async {
-                      await signIn('auth/register', {'username': name, 'email': email, 'password': password, 'totp': totp,
+                      await signIn('auth/register', {'username': name, 'email': email, 'password': password,
                           'birthDate': birth!.toIso8601String()}, s);
+                      // The account exists now; a failed join must not strand the person here.
                       for (final p in picks) {
-                        await api('ponds/$p/join', {});
+                        try {
+                          await api('ponds/$p/join', {});
+                        } catch (e) {
+                          debugPrint('$e');
+                        }
                       }
                       ok = true;
                     });
@@ -420,6 +424,7 @@ class _ForgotState extends ConsumerState<ForgotPassword> {
     email.dispose();
     code.dispose();
     password.dispose();
+    totp.dispose();
     super.dispose();
   }
 

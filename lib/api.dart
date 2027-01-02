@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:convert';
@@ -146,6 +147,28 @@ List<Map<String, Object>> spansJson(List<Span> s) =>
     [for (final e in s) {'start': e.start, 'end': e.end, 'fx': e.fx.name}];
 
 /// Loads everything and records whether it worked, so the feed can say so.
+/// Things kept on this device are filed under the username, so a rename moves them.
+Future<void> renameLocal(String from, String to) async {
+  if (from == to) return;
+  try {
+    for (final e in (await _vault.readAll()).entries) {
+      String? next;
+      for (final prefix in const ['pin_', 'pinfails_', 'drafts_', 'saved_', 'savedposts_']) {
+        if (e.key == '$prefix$from') next = '$prefix$to';
+      }
+      if (e.key.startsWith('pinned_${from}_')) next = 'pinned_${to}_${e.key.substring('pinned_${from}_'.length)}';
+      if (next == null) continue;
+      await _vault.write(key: next, value: e.value);
+      await _vault.delete(key: e.key);
+    }
+    final all = await savedAccounts();
+    final token = all.remove(from);
+    if (token != null) await _saveAccounts(all..[to] = token);
+  } catch (e) {
+    debugPrint('$e');
+  }
+}
+
 /// Keeps an active person signed in instead of expiring them after a week.
 Future<void> refreshSession(Store s) async {
   try {
@@ -220,7 +243,10 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
       awarded = List<String>.from(me['awarded']);
       final token = await _vault.read(key: 'token');
       if (token != null) await _saveAccounts((await savedAccounts())..[me['username'] as String] = token);
-    } catch (_) {}
+    } catch (e) {
+      // A slow or failing server must not make a signed-in person look signed out.
+      if (s.user != null && !(e is ApiError && e.status == 401)) rethrow;
+    }
   }
   final posts = await api('posts') as List;
   final ponds = await api('ponds') as List;
@@ -308,11 +334,12 @@ class Account extends StatefulWidget {
 }
 
 class _AccountState extends State<Account> {
-  final email = TextEditingController(), password = TextEditingController();
+  final email = TextEditingController(), password = TextEditingController(), code = TextEditingController();
   @override
   void dispose() {
     email.dispose();
     password.dispose();
+    code.dispose();
     super.dispose();
   }
 
@@ -323,10 +350,16 @@ class _AccountState extends State<Account> {
           CupertinoTextField(controller: email, placeholder: 'Email'),
           const SizedBox(height: 12),
           CupertinoTextField(controller: password, placeholder: 'Password', obscureText: true),
+          const SizedBox(height: 12),
+          // Without this, accounts with two-step sign-in cannot log in at all.
+          CupertinoTextField(controller: code, placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)')),
+          CupertinoButton(
+              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ForgotPassword())),
+              child: Text(t(context, 'Forgot password?', 'نسيت كلمة المرور؟'))),
           const SizedBox(height: 16),
           CupertinoButton.filled(
               onPressed: () => sync(context, () async {
-                    await signIn('auth/login', {'email': email.text, 'password': password.text}, widget.store);
+                    await signIn('auth/login', {'email': email.text.trim(), 'password': password.text, 'totp': code.text.trim()}, widget.store);
                     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                   }),
               child: const Text('Log in')),
@@ -503,6 +536,10 @@ Future<List<Post>> loadSeries(Store s, String author, String series) async {
   }
   return s.posts.where((p) => p.author == author && p.series == series).toList()..sort((a, b) => b.age - a.age);
 }
+
+/// A pond's own newest posts; the home feed alone holds only a few of them.
+Future<void> loadPond(Store s, String name) async =>
+    _addPosts(s, await api('posts?pond=${Uri.encodeQueryComponent(name)}') as List);
 
 /// The next, older page of the feed.
 Future<void> loadMore(Store s) async {

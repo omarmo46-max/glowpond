@@ -80,7 +80,7 @@ class _UserPageState extends ConsumerState<UserPage> {
     final banner = await showCupertinoModalPopup<int>(
         context: context,
         builder: (c) => CupertinoActionSheet(actions: [
-              for (final (i, name) in ['Fireflies', 'Ripples', 'Bubbles', 'Aurora'].indexed)
+              for (final (i, name) in [t(c, 'Fireflies', 'يراعات'), t(c, 'Ripples', 'تموجات'), t(c, 'Bubbles', 'فقاعات'), t(c, 'Aurora', 'شفق')].indexed)
                 CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, i), child: Text(name)),
             ]));
     if (banner == null || !mounted) return;
@@ -164,6 +164,9 @@ class _UserPageState extends ConsumerState<UserPage> {
                   CupertinoButton(
                       child: Text(t(context, 'Block', 'حظر')),
                       onPressed: () async {
+                        final yes = await sure(context, t(context, 'Block $name?', 'حظر $name؟'), t(context, 'Block', 'حظر'),
+                            t(context, 'You will stop following each other.', 'المتابعة هتتلغي من الناحيتين.'));
+                        if (!yes || !context.mounted) return;
                         await setBlocked(context, s, name, true);
                         if (context.mounted) Navigator.pop(context);
                       }),

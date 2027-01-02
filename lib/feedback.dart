@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 /// Sends a complaint to the admins.
@@ -15,6 +16,12 @@ Future<void> sendFeedback(BuildContext context) async {
               CupertinoDialogAction(onPressed: () => Navigator.pop(d, true), child: Text(t(d, 'Send', 'إرسال'))),
             ],
           ));
-  if (send != true || field.text.trim().length < 5 || !context.mounted) return;
-  await sync(context, () => api('feedback', {'text': field.text.trim()}));
+  if (send != true || !context.mounted) return;
+  if (field.text.trim().length < 5) {
+    return toast(context, t(context, 'Write at least 5 characters', 'اكتب 5 أحرف على الأقل'));
+  }
+  await sync(context, () async {
+    await api('feedback', {'text': field.text.trim()});
+    if (context.mounted) toast(context, t(context, 'Sent. Thank you.', 'وصلت، شكراً.'));
+  });
 }

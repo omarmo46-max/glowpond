@@ -6,11 +6,36 @@ import 'theme.dart';
 
 const _vault = FlutterSecureStorage();
 
+Future<List<String>> _read(String user) async {
+  final raw = await _vault.read(key: 'saved_$user');
+  if (raw == null) return [];
+  final value = jsonDecode(raw);
+  if (value is Map) {
+    // Saved posts once shared this key. Move them out so neither list erases the other.
+    await _vault.write(key: 'savedposts_$user', value: raw);
+    await _vault.delete(key: 'saved_$user');
+    return [];
+  }
+  return List<String>.from(value as List);
+}
+
+/// Adds one message on top. False when the list could not be read or written,
+/// so the older messages are never overwritten.
+Future<bool> addSaved(String user, String line) async {
+  try {
+    final list = await _read(user);
+    await _vault.write(key: 'saved_$user', value: jsonEncode([line, ...list.where((x) => x != line)].take(200).toList()));
+    return true;
+  } catch (e) {
+    debugPrint('$e');
+    return false;
+  }
+}
+
 /// Saved messages live on this device, separately for each account.
 Future<List<String>> savedMessages(String user) async {
   try {
-    final raw = await _vault.read(key: 'saved_$user');
-    return raw == null ? [] : List<String>.from(jsonDecode(raw) as List);
+    return await _read(user);
   } catch (e) {
     debugPrint('$e');
     return [];

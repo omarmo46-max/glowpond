@@ -6,6 +6,7 @@ import 'api.dart';
 import 'feed.dart';
 import 'models.dart';
 import 'moderation.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 Future<String?> ask(BuildContext context, String title, [String initial = '']) {
@@ -75,7 +76,10 @@ class _PondsState extends ConsumerState<Ponds> {
               onPressed: () async {
                 final name = (await ask(context, t(context, 'Pond name', 'اسم المجتمع')))?.toLowerCase();
                 if (name == null || !context.mounted) return;
-                if (!RegExp(r'^[a-z0-9_]{3,21}$').hasMatch(name) || s.ponds.containsKey(name)) return;
+                if (!RegExp(r'^[a-z0-9_]{3,21}$').hasMatch(name)) {
+                  return toast(context, t(context, 'Use 3 to 21 letters, numbers or _', 'استخدم من 3 إلى 21 حرف إنجليزي أو رقم أو _'));
+                }
+                if (s.ponds.containsKey(name)) return toast(context, t(context, 'That name is taken', 'الاسم مستخدم'));
                 var ok = !online;
                 await sync(context, () async {
                   await api('ponds', {'name': name});
@@ -93,6 +97,15 @@ class _PondsState extends ConsumerState<Ponds> {
   }
 }
 
+/// Loads the pond's posts and says whether this person moderates it.
+final pondStaff = FutureProvider.autoDispose.family<bool, String>((ref, name) async {
+  final s = ref.read(storeProvider);
+  if (!online) return false;
+  await loadPond(s, name);
+  if (s.user == null) return false;
+  return (await api('ponds/$name/hub') as Map)['staff'] == true;
+});
+
 class PondPage extends ConsumerWidget {
   const PondPage(this.name, {super.key});
   final String name;
@@ -100,13 +113,17 @@ class PondPage extends ConsumerWidget {
   Future<void> member(BuildContext context, String action, String label) async {
     final who = await ask(context, label);
     if (who == null || who.isEmpty || !context.mounted) return;
-    await sync(context, () => api('ponds/$name/members', {'username': who, 'action': action}));
+    await sync(context, () async {
+      await api('ponds/$name/members', {'username': who, 'action': action});
+      if (context.mounted) toast(context, t(context, 'Done', 'تم'));
+    });
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(storeProvider);
     final rules = s.ponds[name] ?? '';
+    final staff = ref.watch(pondStaff(name)).valueOrNull == true;
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text('p/$name')),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -124,8 +141,8 @@ class PondPage extends ConsumerWidget {
                 onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondMembers(name, s.user!))),
                 child: Text(t(context, 'Members', 'الأعضاء'))),
         ]),
-        // The server rejects these for anyone who is not a moderator.
-        if (online && s.user != null && s.joined.contains(name))
+        // Shown to moderators only; the server checks again.
+        if (staff)
           Wrap(children: [
             CupertinoButton(
                 child: Text(t(context, 'Mod tools', 'أدوات الإشراف')),
@@ -165,7 +182,7 @@ class PondPage extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(t(context, '📌 Pinned', '📌 مثبّت'), style: const TextStyle(fontWeight: FontWeight.w700))),
           PostCard(p, key: ObjectKey(p)),
-          if (online && s.user != null && s.joined.contains(name))
+          if (staff)
             CupertinoButton(
                 child: Text(p.pinned ? t(context, 'Unpin (mods)', 'إلغاء التثبيت (للمشرفين)') : t(context, 'Pin (mods)', 'تثبيت (للمشرفين)')),
                 onPressed: () => sync(context, () async {
@@ -173,7 +190,7 @@ class PondPage extends ConsumerWidget {
                       await api('posts/${p.id}/pin', {'pinned': on});
                       s.change(() => p.pinned = on);
                     })),
-          if (online && s.user != null && s.joined.contains(name))
+          if (staff)
             CupertinoButton(
                 child: Text(t(context, 'Remove (mods)', 'إزالة (للمشرفين)')),
                 onPressed: () async {

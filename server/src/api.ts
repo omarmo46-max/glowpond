@@ -33,6 +33,7 @@ export class AuthApi {
     limit.setFullYear(limit.getFullYear() - 13);
     if (!(birthDate <= limit)) throw new ForbiddenException('You must be 13 or older');
     const email = str(b.email, 200, 5).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new BadRequestException('Enter a valid email');
     const password = await argon2.hash(str(b.password, 128, 8));
     try {
       const u = await this.db.user.create({ data: { username, email, password, birthDate } });
@@ -63,12 +64,14 @@ export class AuthApi {
     let u = await this.db.user.findFirst({ where: { [key]: sub } });
     const linked = !!u;
     u ??= await this.db.user.findUnique({ where: { email } });
-    if (u && !linked && u.unlinked.includes(provider)) throw new ForbiddenException('This sign-in was unlinked');
+    if (u && !linked && u.verified && u.unlinked.includes(provider)) throw new ForbiddenException('This sign-in was unlinked');
     if (u && !linked && !u.verified) {
       // Whoever registered this address never proved it was theirs: lock them out.
       u = await this.db.user.update({ where: { id: u.id }, data: {
         verified: true, password: await argon2.hash(randomBytes(32).toString('hex')),
-        totp: null, totpPending: null, recovery: [], tokenVersion: { increment: 1 } } });
+        totp: null, totpPending: null, recovery: [], googleId: null, appleId: null, unlinked: [], tokenVersion: { increment: 1 } } });
+      await this.db.resetCode.deleteMany({ where: { userId: u.id } });
+      await this.db.verifyCode.deleteMany({ where: { userId: u.id } });
     }
     if (u) {
       await secondStep(this.db, u, b.totp);
@@ -138,7 +141,9 @@ export class AuthApi {
     await secondStep(this.db, u, b.totp);
     // The code works once.
     if (!(await this.db.resetCode.deleteMany({ where: { userId: u.id, hash: row.hash } })).count) throw bad();
-    const next = await this.db.user.update({ where: { id: u.id }, data: { password: await argon2.hash(password), tokenVersion: { increment: 1 }, deleteAt: null, pausedAt: null, verified: true } });
+    const next = await this.db.user.update({ where: { id: u.id }, data: { password: await argon2.hash(password), tokenVersion: { increment: 1 }, deleteAt: null, pausedAt: null, verified: true,
+      // Sign-ins linked before the address was ever proven may belong to someone else.
+      ...(u.verified ? {} : { googleId: null, appleId: null, unlinked: [] }) } });
     return session(u.id, next.tokenVersion);
   }
 }
@@ -240,7 +245,11 @@ export class ContentApi {
     if (me.username === name) throw new BadRequestException('You cannot follow yourself');
     const key = { followerId: r.userId, followed: name };
     const gone = await this.db.follow.deleteMany({ where: key });
-    if (!gone.count) await this.db.follow.create({ data: key });
+    if (!gone.count) {
+      const other = await this.db.user.findUniqueOrThrow({ where: { username: name } });
+      await this.notBlocked(r.userId, other.id);
+      await this.db.follow.create({ data: key });
+    }
     return { following: !gone.count };
   }
 
@@ -317,10 +326,10 @@ export class ContentApi {
     const pictures = pollPictures(b.pollImages, options.length, imageName);
     await this.check(pondId, text, series, ...options, ...alts);
     const held = !!home?.approval && (await this.member(r.userId, pondId))?.role === 'MEMBER';
-    const made = await this.db.post.create({ data: { removed: held ? PENDING : null, pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
+    const made = await this.db.post.create({ data: { removed: held ? PENDING : null, announceLater: at.getTime() > Date.now() + 60000, pondId, authorId: r.userId, text, effects: effects(b.effects, text.length), sticker: sticker(b.sticker), image: imageName(b.image), video: videoName(b.video), ai: b.ai === true, link: link(b.link), series, pollImages: pictures, poll: options, pollEndsAt: endsAt, pollHidden: !!endsAt && b.hideResults === true, pollMulti: options.length > 0 && b.pollMulti === true, alts, flair: flair(b.flair), createdAt: at,
       images: (Array.isArray(b.images) ? b.images : []).slice(0, 3).map(imageName).filter((x: string | null): x is string => !!x) } });
     // A scheduled post is not visible yet, so it mentions nobody.
-    if (!held && made.createdAt <= new Date()) await announce(this.db, made);
+    if (!held && !made.announceLater) await announce(this.db, made);
     return { ...made, held };
   }
 
@@ -464,6 +473,10 @@ export class ContentApi {
     if (![-1, 0, 1].includes(b.value)) throw new BadRequestException();
     if (b.value !== 0) await this.notBlocked(r.userId, c.authorId);
     const key = { userId: r.userId, commentId };
+    // Same daily limit as post votes, so comments cannot be used to pile on one person.
+    if (b.value !== 0 && c.authorId !== r.userId && !(await this.db.commentVote.findUnique({ where: { userId_commentId: key } }))
+      && (await this.db.commentVote.count({ where: { userId: r.userId, comment: { authorId: c.authorId, createdAt: { gt: new Date(Date.now() - 864e5) } } } })) >= 40)
+      throw new ForbiddenException('You voted on this person a lot today. Try again tomorrow');
     await this.db.commentVote.upsert({ where: { userId_commentId: key }, create: { ...key, value: b.value }, update: { value: b.value } });
     return { ok: true };
   }
@@ -568,7 +581,7 @@ export class ContentApi {
       if (!m || m.role === 'MEMBER') throw new ForbiddenException();
       await this.db.modAction.create({ data: { modId: r.userId, postId: c.postId, reason: 'Comment removed' } });
     }
-    await this.db.comment.update({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null } });
+    await this.db.comment.update({ where: { id }, data: { deleted: true, text: '', effects: [], sticker: null, image: null, video: null } });
     return { ok: true };
   }
 

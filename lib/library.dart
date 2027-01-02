@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'effects.dart';
 import 'feed.dart';
 import 'models.dart';
+import 'saved.dart';
 import 'api.dart';
 import 'theme.dart';
 
@@ -42,7 +43,7 @@ class _SavedState extends ConsumerState<SavedPage> {
     setState(() => cache[id]?['folder'] = name.isEmpty ? null : name);
     await store();
   }
-  late final String key = 'saved_${ref.read(storeProvider).user}';
+  late final String key = 'savedposts_${ref.read(storeProvider).user}';
 
   String idOf(Post p) => p.id ?? '${p.pond}|${p.author}|${p.text}';
 
@@ -54,6 +55,8 @@ class _SavedState extends ConsumerState<SavedPage> {
 
   Future<void> load() async {
     try {
+      // Moves posts saved under the old shared key, once.
+      await savedMessages('${ref.read(storeProvider).user}');
       final raw = await _vault.read(key: key);
       if (raw != null) cache = Map<String, dynamic>.from(jsonDecode(raw));
     } catch (e) {

@@ -255,6 +255,15 @@ export async function announce(db: Db, p: { pondId: string; authorId: string; te
   for (const u of people) if (!blocked.has(u.username)) await notify(db, u.id, p.authorId, 'post');
 }
 
+/** Sends mentions, keyword and bell notices for scheduled posts once their time has come. */
+export async function announceDue(db: Db) {
+  const due = await db.post.findMany({ where: { announceLater: true, removed: null, createdAt: { lte: new Date() } }, orderBy: { createdAt: 'asc' }, take: 100 });
+  for (const p of due) {
+    // Claimed first, so two servers never send the same notices.
+    if ((await db.post.updateMany({ where: { id: p.id, announceLater: true }, data: { announceLater: false } })).count) await announce(db, p);
+  }
+}
+
 /** The place of ordinary posts, which belong to no community. */
 export const PROFILE = '~me';
 

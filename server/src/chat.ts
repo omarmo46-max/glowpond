@@ -2,7 +2,7 @@ import { flood } from './safety';
 import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { WebSocket, WebSocketServer } from 'ws';
-import { Auth, Db, str, userOf, vanishAt, PROFILE, oldEnough } from './core';
+import { Auth, Db, str, userOf, vanishAt, PROFILE, oldEnough, automod } from './core';
 
 export const typingRoom = (data: string) => /^typing\|((?:pond|dm|group|topic):[a-z0-9_]{1,40})$/.exec(data)?.[1] ?? null;
 
@@ -39,6 +39,10 @@ export class Live {
       try {
         const token = String(req.headers.authorization).replace('Bearer ', '');
         const id = await userOf(this.db, token);
+        if (ws.readyState !== ws.OPEN) return;
+        // An ended session, suspension or password change must also end the live connection.
+        const check = setInterval(() => userOf(this.db, token).catch(() => ws.close()), 60000);
+        ws.on('close', () => clearInterval(check));
         const set = this.users.get(id) ?? new Set<WebSocket>();
         this.users.set(id, set.add(ws));
         ws.on('close', () => set.delete(ws));
@@ -87,6 +91,13 @@ export class ChatApi {
     return { ids: [thread.fromId, thread.toId], thread };
   }
 
+  /** The pond's AutoMod list applies to its chat, not only to posts and comments. */
+  private async moderated(room: string, text: string) {
+    const [kind, id = ''] = room.split(':');
+    if (kind === 'pond') automod((await this.db.pond.findUnique({ where: { name: id } }))?.blockedWords ?? [], text);
+    return text;
+  }
+
   @Get('chat/:room')
   async history(@Req() r: any, @Param('room') room: string) {
     const { ids, thread } = await this.access(r.userId, room);
@@ -126,7 +137,7 @@ export class ChatApi {
     const to = b.replyTo ? await this.db.message.findFirst({
       where: { id: str(b.replyTo, 60), room }, include: { author: { select: { username: true } } } }) : null;
     const quote = to ? `${to.author.username}: ${to.text}`.slice(0, 120) : '';
-    await this.db.message.create({ data: { room, authorId: r.userId, text: str(b.text, 2000), quote, expiresAt: vanishAt(thread?.vanishHours ?? 0) } });
+    await this.db.message.create({ data: { room, authorId: r.userId, text: await this.moderated(room, str(b.text, 2000)), quote, expiresAt: vanishAt(thread?.vanishHours ?? 0) } });
     await this.db.user.update({ where: { id: r.userId }, data: { lastSeenAt: new Date() } });
     this.live.push(ids, room);
     return { ok: true };
@@ -165,7 +176,7 @@ export class ChatApi {
     }
     // A reported message keeps the text that was reported.
     if (await this.db.messageReport.count({ where: { messageId: id } })) throw new ForbiddenException('This message is under review');
-    await this.db.message.update({ where: { id }, data: { text: str(b.text, 2000), editedAt: new Date() } });
+    await this.db.message.update({ where: { id }, data: { text: await this.moderated(m.room, str(b.text, 2000)), editedAt: new Date() } });
     this.live.push(ids, m.room);
     return { ok: true };
   }

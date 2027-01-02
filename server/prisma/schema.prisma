@@ -108,6 +108,7 @@ model Membership {
   @@id([userId, pondId])
 }
 model Post {
+  announceLater Boolean @default(false)
   id        String    @id @default(cuid())
   pondId    String
   authorId  String

@@ -38,6 +38,15 @@ class _ChatsState extends ConsumerState<Chats> {
       });
 
   @override
+  void initState() {
+    super.initState();
+    // Without this the conversations and requests stay hidden until a manual refresh.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (online && mounted && ref.read(storeProvider).user != null) load();
+    });
+  }
+
+  @override
   void dispose() {
     name.dispose();
     super.dispose();
@@ -227,7 +236,7 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> loadPin() async {
     try {
-      final v = await const FlutterSecureStorage().read(key: 'pin_${widget.room}');
+      final v = await const FlutterSecureStorage().read(key: 'pinned_${ref.read(storeProvider).user}_${widget.room}');
       if (mounted) setState(() => pinned = v);
     } catch (e) {
       debugPrint('$e');
@@ -237,7 +246,7 @@ class _RoomState extends ConsumerState<Room> {
   Future<void> pin(String? text) async {
     setState(() => pinned = text);
     try {
-      await const FlutterSecureStorage().write(key: 'pin_${widget.room}', value: text);
+      await const FlutterSecureStorage().write(key: 'pinned_${ref.read(storeProvider).user}_${widget.room}', value: text);
     } catch (e) {
       debugPrint('$e');
     }
@@ -245,9 +254,8 @@ class _RoomState extends ConsumerState<Room> {
 
   Future<void> save(String line) async {
     final user = ref.read(storeProvider).user!;
-    final list = await savedMessages(user);
-    await keepMessages(user, [line, ...list.where((x) => x != line)]);
-    if (mounted) toast(context, t(context, 'Saved ✓', 'تم الحفظ ✓'));
+    final ok = await addSaved(user, line);
+    if (mounted) toast(context, ok ? t(context, 'Saved ✓', 'تم الحفظ ✓') : t(context, 'Could not save', 'تعذر الحفظ'));
   }
 
   /// Sends the text to another person; the server's message rules still apply.
@@ -480,7 +488,11 @@ class _RoomState extends ConsumerState<Room> {
                 }
               }, danger: true),
             if (!mine)
-              item('${t(c, 'Block', 'حظر')} ${m.$1}', () => setBlocked(context, ref.read(storeProvider), m.$1, true), danger: true),
+              item('${t(c, 'Block', 'حظر')} ${m.$1}', () async {
+                if (await sure(context, t(context, 'Block ${m.$1}?', 'حظر ${m.$1}؟'), t(context, 'Block', 'حظر')) && mounted) {
+                  await setBlocked(context, ref.read(storeProvider), m.$1, true);
+                }
+              }, danger: true),
             if (!mine && m.$3 != null)
               item(t(c, 'Report message', 'الإبلاغ عن الرسالة'),
                   () => sync(context, () => api('messages/${m.$3}/report', {})), danger: true),
@@ -496,11 +508,15 @@ class _RoomState extends ConsumerState<Room> {
   Widget build(BuildContext context) {
     final me = ref.watch(storeProvider).user;
     Widget action(String label, String path, bool leave) => CupertinoButton(
-        onPressed: () => sync(context, () async {
+        onPressed: () async {
+          if (path == 'block' && !await sure(context, t(context, 'Block this conversation?', 'حظر المحادثة دي؟'), label)) return;
+          if (!context.mounted) return;
+          await sync(context, () async {
               await api('dms/${widget.dm!['id']}/$path', {});
               if (!context.mounted) return;
               leave ? Navigator.pop(context) : setState(() => request = false);
-            }),
+            });
+        },
         child: Text(label));
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(

@@ -14,6 +14,7 @@ class TwoFactorPage extends StatefulWidget {
 class _TwoFactorState extends State<TwoFactorPage> {
   final code = TextEditingController();
   bool? on;
+  var left = 0;
   String? secret, url;
   var codes = <String>[];
 
@@ -25,7 +26,12 @@ class _TwoFactorState extends State<TwoFactorPage> {
 
   Future<void> load() => sync(context, () async {
         final r = await api('account/2fa');
-        if (mounted) setState(() => on = r['on']);
+        if (mounted) {
+          setState(() {
+            on = r['on'];
+            left = r['recoveryLeft'] ?? 0;
+          });
+        }
       });
 
   @override
@@ -33,6 +39,16 @@ class _TwoFactorState extends State<TwoFactorPage> {
     code.dispose();
     super.dispose();
   }
+
+  Future<void> renew() => sync(context, () async {
+        final proof = await askProof(context,
+            title: t(context, 'Make new recovery codes?', 'عمل أكواد استرداد جديدة؟'), action: t(context, 'Continue', 'متابعة'));
+        if (proof == null) return;
+        final r = await api('account/2fa/recovery', {...proof, 'code': code.text.trim()});
+        codes = List<String>.from(r['codes']);
+        code.clear();
+        if (mounted) setState(() {});
+      });
 
   Future<void> next() => sync(context, () async {
         if (on == true) {
@@ -101,6 +117,12 @@ class _TwoFactorState extends State<TwoFactorPage> {
             CupertinoButton.filled(
                 onPressed: next,
                 child: Text(on! ? t(context, 'Turn off', 'إيقاف') : t(context, 'Continue', 'متابعة'))),
+            if (on!) ...[
+              const SizedBox(height: 16),
+              Text(t(context, 'Recovery codes left: $left. Old codes stop working when you make new ones.',
+                  'أكواد الاسترداد المتبقية: $left. الأكواد القديمة بتقف لما تعمل جديدة.')),
+              CupertinoButton(onPressed: renew, child: Text(t(context, 'New recovery codes', 'أكواد استرداد جديدة'))),
+            ],
           ],
         ]),
       ),

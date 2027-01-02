@@ -181,7 +181,10 @@ class _SafetyState extends State<AccountSafety> {
           CupertinoTextField(controller: name, maxLength: 20, autocorrect: false),
           CupertinoButton(
               onPressed: () => sync(context, () async {
+                    final before = widget.store.user;
                     await api('account/username', {'username': name.text.trim()});
+                    final me = await api('me') as Map;
+                    if (before != null) await renameLocal(before, '${me['username']}');
                     await reload(widget.store);
                     if (context.mounted) toast(context, t(context, 'Saved', 'تم الحفظ'));
                   }),
@@ -207,6 +210,8 @@ class _SafetyState extends State<AccountSafety> {
               onPressed: () => sync(context, () async {
                     final r = await api('account/signout-others', {}) as Map;
                     await const FlutterSecureStorage().write(key: 'token', value: r['token']);
+                    // The saved-accounts list must hold the new token too.
+                    await refreshSession(widget.store);
                     if (context.mounted) toast(context, t(context, 'Other devices signed out', 'تم الخروج من الأجهزة التانية'));
                   }),
               child: Text(t(context, 'Sign out other devices', 'تسجيل الخروج من الأجهزة التانية'))),

@@ -179,11 +179,22 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     return;
   }
   if (pick == 'block') {
-    if (context.mounted) await setBlocked(context, s, p.author, true);
+    if (context.mounted &&
+        await sure(context, t(context, 'Block ${p.author}?', 'حظر ${p.author}؟'), t(context, 'Block', 'حظر')) &&
+        context.mounted) {
+      await setBlocked(context, s, p.author, true);
+    }
     return;
   }
   if ((pick == 'spam' || pick == 'abuse') && context.mounted) {
-    await sync(context, () => api('posts/${p.id}/report', {'reason': pick}));
+    var sent = !online;
+    await sync(context, () async {
+      await api('posts/${p.id}/report', {'reason': pick});
+      sent = true;
+    });
+    // A report that did not arrive is not recorded as received.
+    if (!sent) return;
+    if (context.mounted) toast(context, t(context, 'Report sent', 'تم إرسال البلاغ'));
   }
   if (pick == 'hide' && online && s.user != null && p.id != null && context.mounted) {
     var ok = false;

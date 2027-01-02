@@ -17,6 +17,16 @@ Future<void> setBlocked(BuildContext context, Store s, String name, bool on) asy
   if (!ok) s.change(() => on ? s.blocked.remove(name) : s.blocked.add(name));
 }
 
+/// A yes/no question before something that is hard to take back.
+Future<bool> sure(BuildContext context, String title, String action, [String? message]) async =>
+    await showCupertinoDialog<bool>(
+        context: context,
+        builder: (d) => CupertinoAlertDialog(title: Text(title), content: message == null ? null : Text(message), actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(d, false), child: Text(t(d, 'Cancel', 'إلغاء'))),
+              CupertinoDialogAction(isDestructiveAction: true, onPressed: () => Navigator.pop(d, true), child: Text(action)),
+            ])) ==
+    true;
+
 /// Everything this person has blocked or muted, each undone from here.
 class BlockedUsers extends ConsumerWidget {
   const BlockedUsers({super.key});

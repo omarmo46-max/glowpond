@@ -119,10 +119,18 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
   Future<void> load({required bool lock}) async {
     final user = widget.user;
     String? saved;
+    var tries = 0;
+    DateTime? wait;
     if (user != null) {
       if (lock) loading = true;
       try {
         saved = await _vault.read(key: 'pin_$user');
+        // Wrong tries survive a restart, so closing the app does not skip the wait.
+        final parts = (await _vault.read(key: 'pinfails_$user'))?.split('|');
+        if (parts != null && parts.length == 2) {
+          tries = int.tryParse(parts[0]) ?? 0;
+          wait = DateTime.tryParse(parts[1]);
+        }
       } catch (e) {
         debugPrint('$e');
       }
@@ -132,9 +140,17 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
       pin = saved;
       loading = false;
       locked = lock && saved != null;
-      fails = 0;
-      until = null;
+      fails = tries;
+      until = wait;
     });
+  }
+
+  Future<void> remember() async {
+    try {
+      await _vault.write(key: 'pinfails_${widget.user}', value: fails == 0 ? null : '$fails|${until?.toIso8601String()}');
+    } catch (e) {
+      debugPrint('$e');
+    }
   }
 
   @override
@@ -149,11 +165,15 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
       setState(() {
         locked = false;
         fails = 0;
+        until = null;
       });
+      await remember();
       return null;
     }
     fails++;
     until = DateTime.now().add(Duration(seconds: lockDelay(fails)));
+    await remember();
+    if (!mounted) return null;
     return t(context, 'Wrong code', 'رمز خاطئ');
   }
 
@@ -177,16 +197,21 @@ class _LockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
                       onPin: check,
                       footer: Column(mainAxisSize: MainAxisSize.min, children: [
                         BiometricButton(
-                            onUnlocked: () => setState(() {
-                                  locked = false;
-                                  fails = 0;
-                                })),
+                            onUnlocked: () {
+                              setState(() {
+                                locked = false;
+                                fails = 0;
+                                until = null;
+                              });
+                              remember();
+                            }),
                         CupertinoButton(
                         onPressed: () async {
                           // Forgetting the code means signing in again.
                           final user = widget.user;
                           try {
                             await _vault.delete(key: 'pin_$user');
+                            await _vault.delete(key: 'pinfails_$user');
                           } catch (e) {
                             debugPrint('$e');
                           }

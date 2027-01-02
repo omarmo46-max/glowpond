@@ -59,7 +59,7 @@ export class ModApi {
     // A scheduled post keeps its time; others appear now.
     const createdAt = p.createdAt > new Date() ? p.createdAt : new Date();
     // Only the first of two moderators deciding at once wins.
-    const done = await this.db.post.updateMany({ where: { id, removed: PENDING }, data: b.approve ? { removed: null, createdAt } : { removed: reason } });
+    const done = await this.db.post.updateMany({ where: { id, removed: PENDING }, data: b.approve ? { removed: null, createdAt, announceLater: createdAt > new Date() } : { removed: reason } });
     if (!done.count) throw new NotFoundException('Already decided');
     await this.db.modAction.create({ data: { modId: r.userId, postId: id, reason } });
     if (b.approve && createdAt <= new Date()) await announce(this.db, p);

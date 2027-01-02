@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'api.dart';
+import 'blocked.dart';
 import 'theme.dart';
 
 String _day(String value) => DateTime.parse(value).toLocal().toString().substring(0, 16);
@@ -58,10 +59,14 @@ class _DevicesState extends _LoadState<Devices> {
               trailing: s['current'] == true
                   ? Text(t(context, 'This device', 'الجهاز ده'))
                   : CupertinoButton(
-                      onPressed: () => sync(context, () async {
-                            await api('me/sessions/${s['id']}/end', {});
-                            await load();
-                          }),
+                      onPressed: () async {
+                        if (!await sure(context, t(context, 'Sign this device out?', 'تخرج الجهاز ده؟'), t(context, 'End', 'إنهاء'))) return;
+                        if (!context.mounted) return;
+                        await sync(context, () async {
+                          await api('me/sessions/${s['id']}/end', {});
+                          await load();
+                        });
+                      },
                       child: Text(t(context, 'End', 'إنهاء')))),
       ]);
 }

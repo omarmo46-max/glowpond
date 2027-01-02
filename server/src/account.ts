@@ -52,6 +52,8 @@ export class AccountApi {
     if (await this.db.user.findUnique({ where: { email } })) throw new BadRequestException('This email is already used');
     await this.db.user.update({ where: { id: u.id }, data: { email, verified: false } });
     await this.db.resetCode.deleteMany({ where: { userId: u.id } });
+    // A code mailed to the old address must not verify the new one.
+    await this.db.verifyCode.deleteMany({ where: { userId: u.id } });
     return { ok: true };
   }
 
@@ -132,6 +134,7 @@ export class AccountApi {
     if (!(await argon2.verify(u.password, str(b.current, 128)))) throw new UnauthorizedException('Wrong password');
     const password = await argon2.hash(str(b.next, 128, 8));
     const next = await this.db.user.update({ where: { id: u.id }, data: { password, tokenVersion: { increment: 1 } } });
+    await this.db.resetCode.deleteMany({ where: { userId: u.id } });
     return session(u.id, next.tokenVersion);
   }
 
