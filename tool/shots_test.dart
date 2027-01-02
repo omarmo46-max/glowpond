@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:glowpond/search_page.dart';
-import 'package:glowpond/search_page.dart';
 import 'package:glowpond/main.dart';
 import 'package:glowpond/models.dart';
 import 'package:glowpond/theme.dart';
