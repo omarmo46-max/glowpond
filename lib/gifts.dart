@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models.dart';
 import 'api.dart';
+import 'gift_fx.dart';
 import 'progress.dart';
 import 'theme.dart';
 
@@ -156,7 +157,9 @@ class _ArrivalsState extends State<GiftArrivals> with WidgetsBindingObserver {
     try {
       final fresh = await api('gifts/me/new') as List;
       if (fresh.isNotEmpty && mounted) {
-        final back = await showCupertinoDialog<bool>(context: context, barrierDismissible: true, builder: (_) => _Arrival(fresh));
+        final shown = showCupertinoDialog<bool>(context: context, barrierDismissible: true, builder: (_) => _Arrival(fresh));
+        giftBurst(context, '${fresh.first['gift']}');
+        final back = await shown;
         await api('gifts/me/seen', {'before': fresh.first['at']});
         if (back == true && mounted) {
           // Not awaited, so a later gift can still arrive while the page is open.
@@ -256,6 +259,7 @@ class _GiftsPageState extends State<GiftsPage> {
     setState(() => busy = true);
     await sync(context, () async {
       await api('gifts/${widget.name}', {'gift': id});
+      if (mounted) giftBurst(context, id);
       await load();
     });
     if (mounted) setState(() => busy = false);

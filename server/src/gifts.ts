@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpException, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { maySee } from './users';
-import { Auth, Db, glowOf, notify, str } from './core';
+import { Auth, Db, glowOf, notify, str, canRead } from './core';
 
 /** System gifts only. id, emoji, Glow needed. Glow is never spent. */
 const GIFTS: [string, string, number][] = [
@@ -32,6 +32,48 @@ export class GiftApi {
     const before = new Date(str(b.before, 40));
     if (isNaN(before.getTime())) throw new BadRequestException('Bad date');
     await this.db.gift.updateMany({ where: { toId: r.userId, seenAt: null, createdAt: { lte: before } }, data: { seenAt: new Date() } });
+    return { ok: true };
+  }
+
+  /** Gift counts of a post and of its comments, keyed by their ids. */
+  @Get('on/post/:id')
+  async onPost(@Req() r: any, @Param('id') id: string) {
+    if (!(await canRead(this.db, r.userId, id))) throw new NotFoundException('No such post');
+    const rows = await this.db.contentGift.findMany({
+      where: { OR: [{ postId: id }, { comment: { postId: id, deleted: false } }], from: { deleteAt: null, pausedAt: null } },
+      select: { postId: true, commentId: true, gift: true },
+    });
+    const out: Record<string, Record<string, number>> = {};
+    for (const g of rows) {
+      const at = (out[(g.commentId ?? g.postId)!] ??= {});
+      at[g.gift] = (at[g.gift] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  @Post('on/:kind/:id')
+  async give(@Req() r: any, @Param('kind') kind: string, @Param('id') id: string, @Body() b: any) {
+    const gift = GIFTS.find((g) => g[0] === str(b.gift, 20));
+    if (!gift || (kind !== 'post' && kind !== 'comment')) throw new BadRequestException('No such gift');
+    const comment = kind === 'comment' ? await this.db.comment.findUnique({ where: { id } }) : null;
+    if (kind === 'comment' && (!comment || comment.deleted)) throw new NotFoundException('No such comment');
+    const postId = comment ? comment.postId : id;
+    const post = await this.db.post.findUnique({ where: { id: postId } });
+    if (!post || post.removed || post.createdAt > new Date() || !(await canRead(this.db, r.userId, postId))) throw new NotFoundException('No such post');
+    const [me, to] = await Promise.all([
+      this.db.user.findUniqueOrThrow({ where: { id: r.userId } }),
+      this.db.user.findUniqueOrThrow({ where: { id: (comment ?? post).authorId } }),
+    ]);
+    if (me.id === to.id) throw new BadRequestException('You cannot gift yourself');
+    if (await this.db.block.count({ where: { OR: [{ blockerId: me.id, blocked: to.username }, { blockerId: to.id, blocked: me.username }] } }))
+      throw new ForbiddenException('You cannot send this person a gift');
+    if ((await glowOf(this.db, me.id)) < gift[2]) throw new ForbiddenException(`You need ${gift[2]} Glow for this gift`);
+    if ((await this.db.contentGift.count({ where: { fromId: me.id, createdAt: { gt: new Date(Date.now() - 864e5) } } })) >= 30)
+      throw new HttpException('30 gifts a day is the limit', 429);
+    const target = comment ? { commentId: id } : { postId: id };
+    if (await this.db.contentGift.findFirst({ where: { fromId: me.id, ...target } })) throw new HttpException('You already gave a gift here', 409);
+    await this.db.contentGift.create({ data: { fromId: me.id, gift: gift[0], ...target } });
+    await notify(this.db, to.id, me.id, 'gift');
     return { ok: true };
   }
 

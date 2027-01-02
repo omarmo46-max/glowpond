@@ -432,9 +432,12 @@ class PostImage extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Stack(children: [
-            Image.network('$apiUrl/media/$name',
+            GestureDetector(
+                onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
+                    fullscreenDialog: true, builder: (_) => _Zoom(name, alt))),
+                child: Image.network('$apiUrl/media/$name',
                 height: 220, width: double.infinity, fit: BoxFit.cover, semanticLabel: alt.isEmpty ? 'Post image' : alt,
-                errorBuilder: (_, __, ___) => const SizedBox(height: 60, width: double.infinity, child: Icon(CupertinoIcons.photo))),
+                errorBuilder: (_, __, ___) => const SizedBox(height: 60, width: double.infinity, child: Icon(CupertinoIcons.photo)))),
             // Opens the full picture in the device browser, which can save it.
             PositionedDirectional(
                 top: 6,
@@ -452,6 +455,22 @@ class PostImage extends StatelessWidget {
                         semanticLabel: t(context, 'Download picture', 'تنزيل الصورة')))),
           ]),
         ),
+      );
+}
+
+class _Zoom extends StatelessWidget {
+  const _Zoom(this.name, this.alt);
+  final String name, alt;
+  @override
+  Widget build(BuildContext context) => CupertinoPageScaffold(
+        backgroundColor: CupertinoColors.black,
+        child: SafeArea(
+            child: Stack(children: [
+          Positioned.fill(child: InteractiveViewer(maxScale: 5, child: Image.network('$apiUrl/media/$name', semanticLabel: alt))),
+          CupertinoButton(
+              onPressed: () => Navigator.pop(context),
+              child: Icon(CupertinoIcons.xmark_circle_fill, color: CupertinoColors.white, size: 30, semanticLabel: t(context, 'Close', 'إغلاق'))),
+        ])),
       );
 }
 

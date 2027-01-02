@@ -239,3 +239,14 @@ test('suggested ponds leave out the ones already joined', async () => {
   const mine = (await call('ponds/suggested', { token: a })).data;
   assert.ok(Array.isArray(mine) && !mine.some((p) => p.name === name));
 });
+
+test('gifts on a post: counted once per person, never on your own', async () => {
+  const a = await register('ga'), b = await register('gb');
+  const pond = `gp${run}`.slice(0, 21);
+  await call('ponds', { token: a, body: { name: pond } });
+  const post = (await call(`ponds/${pond}/posts`, { token: a, body: { text: 'gift me' } })).data;
+  assert.equal((await call(`gifts/on/post/${post.id}`, { token: a, body: { gift: 'rose' } })).status, 400);
+  assert.equal((await call(`gifts/on/post/${post.id}`, { token: b, body: { gift: 'rose' } })).status, 201);
+  assert.equal((await call(`gifts/on/post/${post.id}`, { token: b, body: { gift: 'tulip' } })).status, 409);
+  assert.deepEqual((await call(`gifts/on/post/${post.id}`, { token: b })).data[post.id], { rose: 1 });
+});

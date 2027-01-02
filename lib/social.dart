@@ -7,16 +7,22 @@ import 'device.dart';
 import 'bloop.dart';
 import 'edit.dart';
 import 'feed.dart';
+import 'gift_on.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'models.dart';
 import 'motion.dart';
 import 'ponds.dart';
+import 'sheet.dart';
 import 'theme.dart';
 
-Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}) async {
+Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false, WidgetRef? ref}) async {
   final own = s.user != null && s.user == p.author;
   final actions = {
     if (!own) 'spam': t(context, 'Report spam', 'بلاغ: سبام'),
     if (!own) 'abuse': t(context, 'Report abuse', 'بلاغ: إساءة'),
+    if (online && p.id != null && s.user != null) 'save': p.saved ? t(context, 'Unsave', 'إلغاء الحفظ') : t(context, 'Save', 'حفظ'),
+    if (online && ref != null && !own && p.id != null && s.user != null) 'gift': t(context, 'Send a gift', 'ابعت هدية'),
+    if (p.image != null) 'download': t(context, 'Download picture', 'تنزيل الصورة'),
     'copy': t(context, 'Copy text', 'نسخ النص'),
     'share': t(context, 'Copy share card', 'نسخ بطاقة المشاركة'),
     if (p.id != null) 'link': t(context, 'Copy link', 'نسخ الرابط'),
@@ -34,18 +40,40 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false}
     if (!own) 'block': '${t(context, 'Block', 'حظر')} ${p.author}',
     if (own && p.removed == null) 'delete': t(context, 'Delete post', 'حذف المنشور'),
   };
-  final pick = await showCupertinoModalPopup<String>(
-    context: context,
-    builder: (c) => CupertinoActionSheet(
-      actions: [
-        for (final a in actions.entries)
-          CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, a.key), child: Text(a.value))
-      ],
-      cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
-    ),
-  );
+  const icons = {
+    'save': CupertinoIcons.bookmark, 'gift': CupertinoIcons.gift, 'download': CupertinoIcons.arrow_down_to_line,
+    'spam': CupertinoIcons.flag, 'abuse': CupertinoIcons.flag, 'copy': CupertinoIcons.doc_on_doc,
+    'share': CupertinoIcons.photo_on_rectangle, 'link': CupertinoIcons.link, 'qr': CupertinoIcons.qrcode,
+    'why': CupertinoIcons.question_circle, 'less': CupertinoIcons.hand_thumbsdown, 'lock': CupertinoIcons.lock,
+    'cross': CupertinoIcons.repeat, 'edit': CupertinoIcons.pencil, 'follow': CupertinoIcons.bell,
+    'archive': CupertinoIcons.archivebox, 'coauthor': CupertinoIcons.person_2, 'hide': CupertinoIcons.eye_slash,
+    'block': CupertinoIcons.person_badge_minus, 'delete': CupertinoIcons.trash,
+  };
+  // Reports sit with block and hide at the bottom, like other large apps.
+  const last = ['spam', 'abuse', 'block', 'hide', 'delete'];
+  final keys = actions.keys.toList()..sort((a, b) => last.indexOf(a).compareTo(last.indexOf(b)));
+  final pick = await pickSheet(context, t(context, 'More actions', 'مزيد من الإجراءات'),
+      [for (final k in keys) (k, icons[k]!, actions[k]!)],
+      danger: {'spam', 'abuse', 'block', 'delete'});
   if (pick == null) return;
+  if (pick == 'save') {
+    if (!context.mounted) return;
+    final next = !p.saved;
+    await sync(context, () async {
+      await api('posts/${p.id}/save', {'saved': next});
+      s.change(() => p.saved = next);
+    });
+    return;
+  }
+  if (pick == 'gift') {
+    if (!context.mounted) return;
+    await giveGift(context, ref!, kind: 'post', id: p.id!, postId: p.id!);
+    return;
+  }
+  if (pick == 'download') {
+    await launchUrl(Uri.parse('$apiUrl/media/${p.image}'), mode: LaunchMode.externalApplication);
+    return;
+  }
   if (pick == 'link' || pick == 'qr') {
     if (!context.mounted) return;
     await (pick == 'link' ? copyPostLink(context, p.id!) : showPostQr(context, p.id!));

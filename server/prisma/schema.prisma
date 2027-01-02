@@ -11,6 +11,7 @@ enum Role {
   MEMBER
 }
 model User {
+  contentGifts ContentGift[]
   giftsSent   Gift[]   @relation("giftFrom")
   giftsGot    Gift[]   @relation("giftTo")
   id          String   @id @default(cuid())
@@ -108,6 +109,7 @@ model Membership {
   @@id([userId, pondId])
 }
 model Post {
+  contentGifts ContentGift[]
   announceLater Boolean @default(false)
   id        String    @id @default(cuid())
   pondId    String
@@ -151,6 +153,7 @@ model Post {
   awards    Award[]
 }
 model Comment {
+  contentGifts ContentGift[]
   id        String   @id @default(cuid())
   postId    String
   parentId  String?
@@ -454,4 +457,20 @@ model Consent {
   version   Int
   createdAt DateTime @default(now())
   @@id([userId, version])
+}
+
+/// A gift on a post or a comment: one per person per item.
+model ContentGift {
+  id        String   @id @default(cuid())
+  fromId    String
+  postId    String?
+  commentId String?
+  gift      String
+  createdAt DateTime @default(now())
+  from      User     @relation(fields: [fromId], references: [id], onDelete: Cascade)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, postId])
+  @@unique([fromId, commentId])
 }

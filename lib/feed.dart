@@ -36,6 +36,9 @@ import 'profile.dart';
 import 'progress.dart';
 import 'scenes.dart';
 import 'social.dart';
+import 'gift_fx.dart';
+import 'gift_on.dart';
+import 'sheet.dart';
 import 'sounds.dart';
 import 'theme.dart';
 
@@ -251,11 +254,17 @@ class PostCard extends ConsumerWidget {
         child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: items));
     return Padding(
       padding: EdgeInsets.only(top: ref.watch(compactProvider) ? 2 : 6),
-      child: GestureDetector(
+      // The card swells once when it receives an award.
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(post.awards),
+        tween: Tween(begin: post.awarded && !still(context) ? 0 : 1, end: 1),
+        duration: const Duration(milliseconds: 900),
+        builder: (_, v, card) => Transform.scale(scale: 1 + .06 * sin(v * pi), child: card),
+        child: GestureDetector(
         onTap: full ? null : () => _open(context, PostPage(post)),
         onLongPress: () {
           Haptics.mediumImpact();
-          postMenu(context, s, post, full: full);
+          postMenu(context, s, post, full: full, ref: ref);
         },
         child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -297,7 +306,7 @@ class PostCard extends ConsumerWidget {
                     });
                   },
                   child: Text(t(context, 'Follow', 'متابعة'))),
-            button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full)),
+            button(CupertinoIcons.ellipsis, 'More', () => postMenu(context, s, post, full: full, ref: ref)),
           ]),
           const SizedBox(height: 10),
           if (post.ai)
@@ -313,6 +322,8 @@ class PostCard extends ConsumerWidget {
                 onPressed: () => _open(context, SeriesPage(post.author, post.series)),
                 child: Text('📚 ${post.series}')),
           DefaultTextStyle.merge(
+              maxLines: full ? null : 4,
+              overflow: full ? null : TextOverflow.ellipsis,
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: s.flags.contains('reading') ? 1.8 : 1.4),
               child: FxText(post.text, post.fx)),
           if (hasShortLink(post.text)) const LinkWarning(),
@@ -375,6 +386,7 @@ class PostCard extends ConsumerWidget {
                 return;
               }
               fireflies(context);
+              giftBurst(context, 'lotus');
               toast(context, t(context, 'Fireflies sent ✨', 'اليراعات وصلت ✨'));
               final note = 'Firefly award sent to ${post.author}';
               s.change(() {
@@ -415,6 +427,7 @@ class PostCard extends ConsumerWidget {
             })]),
           ]),
         ])),
+      ),
       ),
     );
   }
@@ -475,7 +488,21 @@ class _PostPageState extends ConsumerState<PostPage> {
       }
     }
   }
-  var order = 0; // 0 top, 1 new, 2 old, 3 most discussed
+  var order = 0; // 0 top, 1 new, 2 old, 3 most discussed, 4 questions, 5 controversial
+
+  List<(String, IconData, String)> orders(BuildContext c) => [
+        ('0', CupertinoIcons.rocket, t(c, 'Top', 'الأعلى')),
+        ('1', CupertinoIcons.clock, t(c, 'New', 'الأحدث')),
+        ('4', CupertinoIcons.mic, t(c, 'Q&A', 'أسئلة وأجوبة')),
+        ('5', CupertinoIcons.arrow_up_arrow_down, t(c, 'Controversial', 'مثير للجدل')),
+        ('3', CupertinoIcons.chat_bubble_2, t(c, 'Most discussed', 'الأكثر نقاشاً')),
+        ('2', CupertinoIcons.time, t(c, 'Old', 'الأقدم')),
+      ];
+
+  Future<void> pickOrder() async {
+    final pick = await pickSheet(context, t(context, 'Sort comments by', 'فرز التعليقات حسب'), orders(context), selected: '$order');
+    if (pick != null && mounted) setState(() => order = int.parse(pick));
+  }
   var spans = <Span>[];
   var old = '';
   var busy = false;
@@ -642,6 +669,9 @@ class _PostPageState extends ConsumerState<PostPage> {
                       isDestructiveAction: true,
                       onPressed: () => Navigator.pop(m, 'delete'),
                       child: Text(t(m, 'Delete comment', 'حذف التعليق'))),
+                if (!own && s.user != null && c.id != null && online)
+                  CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(m, 'gift'), child: Text(t(m, 'Send a gift', 'ابعت هدية'))),
                 if (!own && s.user != null && c.id != null)
                   CupertinoActionSheetAction(
                       isDestructiveAction: true,
@@ -661,6 +691,10 @@ class _PostPageState extends ConsumerState<PostPage> {
       return;
     }
     if (pick == 'reply') setState(() => replyTo = c);
+    if (pick == 'gift' && widget.post.id != null) {
+      await giveGift(context, ref, kind: 'comment', id: c.id!, postId: widget.post.id!);
+      return;
+    }
     if (pick == 'edit') await edit(c);
     if (pick == 'report') {
       await sync(context, () async {
@@ -726,6 +760,9 @@ class _PostPageState extends ConsumerState<PostPage> {
         0 => b.total != a.total ? b.total - a.total : a.at.compareTo(b.at),
         1 => b.at.compareTo(a.at),
         3 => b.replies.length != a.replies.length ? b.replies.length - a.replies.length : b.total - a.total,
+        4 => answered(a) != answered(b) ? (answered(a) ? -1 : 1) : b.total - a.total,
+        // Many replies for a score near zero means people disagree.
+        5 => (b.replies.length / (b.total.abs() + 1)).compareTo(a.replies.length / (a.total.abs() + 1)),
         _ => a.at.compareTo(b.at),
         };
       });
@@ -771,15 +808,24 @@ class _PostPageState extends ConsumerState<PostPage> {
                 if (!folded.contains(c) && !c.deleted && c.sticker != null && !ref.read(readingProvider)) Sticker(c.sticker!, size: 60),
                 if (!folded.contains(c) && !c.deleted && c.image != null) PostImage(c.image!),
                 if (!folded.contains(c) && !c.deleted && c.video != null) PostVideo(c.video!, key: ValueKey(c.video)),
+                if (!c.deleted && c.id != null && widget.post.id != null) GiftChips(postId: widget.post.id!, id: c.id!),
                 if (!folded.contains(c) && !c.deleted)
-                  Row(children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    CupertinoButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        onPressed: () => menu(c),
+                        child: Icon(CupertinoIcons.ellipsis, size: 18, semanticLabel: t(context, 'More', 'المزيد'))),
+                    CupertinoButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        onPressed: () => setState(() => replyTo = c),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(CupertinoIcons.reply, size: 18),
+                          const SizedBox(width: 4),
+                          Text(t(context, 'Reply', 'رد')),
+                        ])),
                     arrow(c, 1, CupertinoIcons.arrow_up_circle, 'Ripple Up', yellow),
                     Ripple(c.vote, child: Text(contest || c.scoreHidden ? '•' : '${c.total}')),
                     arrow(c, -1, CupertinoIcons.arrow_down_circle, 'Ripple Down', violet),
-                    CupertinoButton(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        onPressed: () => setState(() => replyTo = c),
-                        child: Text(t(context, 'Reply', 'رد'))),
                   ]),
               ]),
             ),
@@ -794,7 +840,18 @@ class _PostPageState extends ConsumerState<PostPage> {
         child: SafeArea(child: Column(children: [
           // A large cache keeps off-screen comments laid out, so "next" can find them.
           Expanded(child: ListView(controller: scroll, cacheExtent: 100000, padding: const EdgeInsets.all(16), children: [
-            PostCard(widget.post, full: true),
+            if (widget.post.id == null)
+              PostCard(widget.post, full: true)
+            else ...[
+              // The post swells when a gift lands on it.
+              TweenAnimationBuilder<double>(
+                  key: ValueKey('${ref.watch(contentGifts(widget.post.id!)).valueOrNull?[widget.post.id]}'),
+                  tween: Tween(begin: still(context) ? 1 : 0, end: 1),
+                  duration: const Duration(milliseconds: 700),
+                  builder: (_, v, card) => Transform.scale(scale: 1 + .05 * sin(v * pi), child: card),
+                  child: PostCard(widget.post, full: true)),
+              GiftChips(postId: widget.post.id!, id: widget.post.id!),
+            ],
             const SizedBox(height: 12),
             if (widget.post.author == ref.read(storeProvider).user)
               CupertinoButton(onPressed: pickMode, child: Text(t(context, 'Comment mode', 'وضع التعليقات'))),
@@ -803,11 +860,17 @@ class _PostPageState extends ConsumerState<PostPage> {
                   padding: const EdgeInsets.all(8),
                   child: Text(t(context, 'Contest mode: random order, scores hidden.', 'وضع المسابقة: ترتيب عشوائي والنقاط مخفية.'),
                       textAlign: TextAlign.center)),
-            if (!contest) CupertinoSlidingSegmentedControl<int>(
-              groupValue: order,
-              onValueChanged: (v) => setState(() => order = v!),
-              children: {0: Text(t(context, 'Top', 'الأعلى')), 1: Text(t(context, 'New', 'الأحدث')), 2: Text(t(context, 'Old', 'الأقدم')), 3: Text(t(context, 'Talked', 'الأكثر نقاشاً'))},
-            ),
+            if (!contest)
+              Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: pickOrder,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(CupertinoIcons.slider_horizontal_3, size: 18),
+                        const SizedBox(width: 8),
+                        Text('${t(context, 'Sort', 'الفرز')}: ${orders(context).firstWhere((o) => o.$1 == '$order').$3}'),
+                      ]))),
             if (online && widget.post.comments.length >= 4) CupertinoButton(
                 onPressed: () => sync(context, () async {
                       final lang = Localizations.localeOf(context).languageCode;
@@ -880,6 +943,10 @@ class _PostPageState extends ConsumerState<PostPage> {
             child: CupertinoTextField(
               controller: input,
               enabled: !widget.post.locked,
+              placeholder: t(context, 'Join the conversation', 'انضم للمحادثة'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28), border: Border.all(color: CupertinoColors.systemGrey.withValues(alpha: .4))),
               onChanged: typed,
               prefix: TextFieldTapRegion(
                   child: CupertinoButton(
