@@ -16,7 +16,9 @@ void flyGift(BuildContext context, {required String gift, required Rect from, re
     return;
   }
   late final OverlayEntry entry;
-  entry = OverlayEntry(builder: (_) => _Flight(gift: gift, from: from, to: to, onLand: onLand, onDone: () => entry.remove()));
+  entry = OverlayEntry(builder: (_) => _Flight(gift: gift, from: from, to: to, onLand: onLand, onDone: () => entry
+        ..remove()
+        ..dispose()));
   overlay.insert(entry);
 }
 

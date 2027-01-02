@@ -44,7 +44,9 @@ void giftBurst(BuildContext context, String gift, {Offset? at}) {
               child: TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
                   duration: const Duration(milliseconds: 2600),
-                  onEnd: () => entry.remove(),
+                  onEnd: () => entry
+                    ..remove()
+                    ..dispose(),
                   builder: (_, v, art) => Stack(alignment: Alignment.center, children: [
                         Positioned.fill(child: CustomPaint(painter: _Painter(v, scene, at))),
                         if (at == null)
@@ -66,7 +68,10 @@ class _Painter extends CustomPainter {
   void paint(Canvas c, Size s) {
     final fade = (v < .75 ? 1.0 : (1 - v) / .25).clamp(0.0, 1.0);
     c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF000000).withValues(alpha: .5 * fade * min(1.0, v * 6)));
-    scene.$1(_Scene(c, s, v, fade, origin ?? s.center(Offset.zero), scene.$2));
+    // A counter sits near the edge: move the scene in so its shapes are not cut off.
+    final from = origin, mx = min(170.0, s.width / 2), my = min(170.0, s.height / 2);
+    final mid = from == null ? s.center(Offset.zero) : Offset(from.dx.clamp(mx, s.width - mx), from.dy.clamp(my, s.height - my));
+    scene.$1(_Scene(c, s, v, fade, mid, scene.$2));
   }
 
   @override
@@ -266,8 +271,9 @@ class _Scene {
       heart(mid, (45 + i * 32) * beat * grow, i == 4 ? glow(0, 35, .5) : line(i, 5, .9));
     }
     for (var i = 0; i < 40; i++) {
-      final k = (v * 1.8 - r * .8).clamp(0.0, 1.0);
-      if (k > 0) heart(mid + dir(r * 2 * pi) * (80 + r * 260) * k, 6 + r * 12, fill(i % 3, 1 - k * .7));
+      // Drawn before the check, so every heart keeps the same path in every frame.
+      final k = (v * 1.8 - r * .8).clamp(0.0, 1.0), a = r * 2 * pi, reach = 80 + r * 260, size = 6 + r * 12;
+      if (k > 0) heart(mid + dir(a) * reach * k, size, fill(i % 3, 1 - k * .7));
     }
   }
 
