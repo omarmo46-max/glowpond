@@ -93,7 +93,7 @@ class _InboxState extends State<Inbox> {
 
   @override
   Widget build(BuildContext context) {
-    final kinds = {'mod': t(context, 'Moderator replies', 'ردود المشرفين'), 'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك'), 'follow': t(context, 'Followed posts', 'منشورات تتابعها'), 'keyword': t(context, 'Keywords', 'كلمات مفتاحية'), 'post': t(context, 'New posts', 'منشورات جديدة'), 'gift': t(context, 'Gifts', 'الهدايا'), 'week': t(context, 'Weekly summary', 'الملخص الأسبوعي'), 'invite': t(context, 'Invites', 'الدعوات')};
+    final kinds = {'mod': t(context, 'Moderator replies', 'ردود المشرفين'), 'reply': t(context, 'Replies', 'الردود'), 'award': t(context, 'Awards', 'الجوائز'), 'mention': t(context, 'Mentions', 'الإشارات إليك'), 'follow': t(context, 'Followed posts', 'منشورات تتابعها'), 'keyword': t(context, 'Keywords', 'الكلمات المفتاحية'), 'post': t(context, 'New posts', 'منشورات جديدة'), 'gift': t(context, 'Gifts', 'الهدايا'), 'week': t(context, 'Weekly summary', 'الملخص الأسبوعي'), 'invite': t(context, 'Invites', 'الدعوات')};
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Inbox', 'الوارد'))),
       child: SafeArea(child: ListView(children: [
@@ -153,7 +153,7 @@ class _InboxState extends State<Inbox> {
               trailing: CupertinoButton(
                   child: Text(t(context, 'Cancel', 'إلغاء')),
                   onPressed: () async {
-                    if (!await sure(context, t(context, 'Cancel this scheduled post?', 'تلغي المنشور المجدول؟'), t(context, 'Delete it', 'احذفه'))) return;
+                    if (!await sure(context, t(context, 'Cancel this scheduled post?', 'هل تريد إلغاء المنشور المجدول؟'), t(context, 'Delete it', 'احذفه'))) return;
                     if (!context.mounted) return;
                     await sync(context, () async {
                       await api('me/scheduled/${p['id']}/cancel', {});

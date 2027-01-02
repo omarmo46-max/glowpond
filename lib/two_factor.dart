@@ -42,7 +42,7 @@ class _TwoFactorState extends State<TwoFactorPage> {
 
   Future<void> renew() => sync(context, () async {
         final proof = await askProof(context,
-            title: t(context, 'Make new recovery codes?', 'عمل أكواد استرداد جديدة؟'), action: t(context, 'Continue', 'متابعة'));
+            title: t(context, 'Make new recovery codes?', 'هل تريد إنشاء رموز استرداد جديدة؟'), action: t(context, 'Continue', 'متابعة'));
         if (proof == null) return;
         final r = await api('account/2fa/recovery', {...proof, 'code': code.text.trim()});
         codes = List<String>.from(r['codes']);
@@ -59,7 +59,7 @@ class _TwoFactorState extends State<TwoFactorPage> {
           on = false;
         } else if (secret == null) {
           final proof = await askProof(context,
-              title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'), action: t(context, 'Continue', 'متابعة'));
+              title: t(context, 'Confirm it is you', 'أكّد أنك صاحب الحساب'), action: t(context, 'Continue', 'متابعة'));
           if (proof == null) return;
           final r = await api('account/2fa/setup', proof);
           secret = r['secret'];
@@ -79,7 +79,7 @@ class _TwoFactorState extends State<TwoFactorPage> {
     Widget field(TextEditingController c, String hint) => Padding(
         padding: const EdgeInsets.only(top: 12),
         child: CupertinoTextField(controller: c, placeholder: hint));
-    final otp = t(context, 'Code', 'الكود');
+    final otp = t(context, 'Code', 'الرمز');
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين'))),
       child: SafeArea(
@@ -88,20 +88,20 @@ class _TwoFactorState extends State<TwoFactorPage> {
             CupertinoButton(onPressed: load, child: Text(t(context, 'Load', 'تحميل')))
           else if (codes.isNotEmpty) ...[
             Text(t(context, 'Save these recovery codes somewhere safe. Each works once and they are not shown again.',
-                'احفظ أكواد الاسترداد في مكان آمن. كل كود يعمل مرة واحدة ولن تظهر مجدداً.')),
+                'احفظ رموز الاسترداد في مكان آمن. كل رمز يعمل مرة واحدة ولن تظهر مجدداً.')),
             const SizedBox(height: 12),
             Text(codes.join('\n'), textDirection: TextDirection.ltr, textAlign: TextAlign.center),
             CupertinoButton(
                 onPressed: () => Clipboard.setData(ClipboardData(text: codes.join('\n'))),
-                child: Text(t(context, 'Copy codes', 'نسخ الأكواد'))),
+                child: Text(t(context, 'Copy codes', 'نسخ الرموز'))),
           ] else ...[
             Text(on!
                 ? t(context, 'Two-factor sign-in is on. Enter a code to turn it off.',
-                    'التحقق بخطوتين مفعّل. أدخل كوداً لإيقافه.')
+                    'التحقق بخطوتين مفعّل. أدخل رمزاً لإيقافه.')
                 : secret == null
                     ? t(context, 'Add a second step using an authenticator app.', 'أضف خطوة ثانية باستخدام تطبيق مصادقة.')
                     : t(context, 'Add this key to your authenticator app, then enter the 6-digit code.',
-                        'أضف هذا المفتاح إلى تطبيق المصادقة ثم أدخل الكود المكون من 6 أرقام.')),
+                        'أضف هذا المفتاح إلى تطبيق المصادقة ثم أدخل الرمز المكون من 6 أرقام.')),
             if (secret != null) ...[
               const SizedBox(height: 12),
               Text(secret!, textDirection: TextDirection.ltr, textAlign: TextAlign.center),
@@ -120,8 +120,8 @@ class _TwoFactorState extends State<TwoFactorPage> {
             if (on!) ...[
               const SizedBox(height: 16),
               Text(t(context, 'Recovery codes left: $left. Old codes stop working when you make new ones.',
-                  'أكواد الاسترداد المتبقية: $left. الأكواد القديمة بتقف لما تعمل جديدة.')),
-              CupertinoButton(onPressed: renew, child: Text(t(context, 'New recovery codes', 'أكواد استرداد جديدة'))),
+                  'رموز الاسترداد المتبقية: $left. تتوقف الرموز القديمة عند إنشاء رموز جديدة.')),
+              CupertinoButton(onPressed: renew, child: Text(t(context, 'New recovery codes', 'رموز استرداد جديدة'))),
             ],
           ],
         ]),

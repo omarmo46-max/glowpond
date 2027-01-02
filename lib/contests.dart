@@ -34,7 +34,7 @@ class _ContestsState extends ConsumerState<Contests> {
     final s = ref.read(storeProvider);
     final mine = s.visible.where((p) => p.author == s.user && p.id != null && !p.shared).toList();
     if (mine.isEmpty) {
-      toast(context, t(context, 'Write a new post first', 'اكتب منشور جديد الأول'));
+      toast(context, t(context, 'Write a new post first', 'اكتب منشوراً جديداً أولاً'));
       return;
     }
     final id = await showCupertinoModalPopup<String>(
@@ -51,7 +51,7 @@ class _ContestsState extends ConsumerState<Contests> {
     await sync(context, () async {
       await api('contests/${c['id']}/enter', {'postId': id});
       await load();
-      if (mounted) toast(context, t(context, 'You are in!', 'اشتركت!'));
+      if (mounted) toast(context, t(context, 'You are in!', 'تم الاشتراك!'));
     });
   }
 
@@ -77,7 +77,7 @@ class _ContestsState extends ConsumerState<Contests> {
                   ? CupertinoButton(
                       padding: EdgeInsets.zero,
                       onPressed: () => enter(c),
-                      child: Text(c['entered'] == true ? t(context, 'Change', 'غيّر') : t(context, 'Enter', 'اشترك')))
+                      child: Text(c['entered'] == true ? t(context, 'Change', 'تغيير') : t(context, 'Enter', 'اشترك')))
                   : null),
           for (final (i, e) in (c['entries'] as List).indexed)
             CupertinoListTile(

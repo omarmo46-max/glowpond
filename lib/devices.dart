@@ -51,16 +51,16 @@ class _DevicesState extends _LoadState<Devices> {
   Widget build(BuildContext context) => page(t(context, 'Your devices', 'أجهزتك'), () => [
         if ((data as List).isEmpty)
           Padding(padding: const EdgeInsets.all(16), child: Text(t(context,
-              'Log out and in again to see this device here.', 'سجّل خروج ودخول عشان يظهر الجهاز هنا.'))),
+              'Log out and in again to see this device here.', 'سجّل الخروج ثم الدخول ليظهر الجهاز هنا.'))),
         for (final s in data as List)
           CupertinoListTile(
               title: Text('${s['device']}'.isEmpty ? t(context, 'Unknown device', 'جهاز غير معروف') : '${s['device']}'),
               subtitle: Text('${t(context, 'Last used', 'آخر استخدام')} ${_day(s['lastAt'])}'),
               trailing: s['current'] == true
-                  ? Text(t(context, 'This device', 'الجهاز ده'))
+                  ? Text(t(context, 'This device', 'هذا الجهاز'))
                   : CupertinoButton(
                       onPressed: () async {
-                        if (!await sure(context, t(context, 'Sign this device out?', 'تخرج الجهاز ده؟'), t(context, 'End', 'إنهاء'))) return;
+                        if (!await sure(context, t(context, 'Sign this device out?', 'هل تريد تسجيل خروج هذا الجهاز؟'), t(context, 'End', 'إنهاء'))) return;
                         if (!context.mounted) return;
                         await sync(context, () async {
                           await api('me/sessions/${s['id']}/end', {});
@@ -86,10 +86,10 @@ class _CreatorState extends _LoadState<Creator> {
         for (final (key, label) in [
           ('posts', t(context, 'Posts', 'المنشورات')),
           ('glow', 'Glow'),
-          ('comments', t(context, 'Comments from others', 'تعليقات الناس')),
+          ('comments', t(context, 'Comments from others', 'تعليقات الآخرين')),
           ('saves', t(context, 'Saves', 'مرات الحفظ')),
           ('awards', t(context, 'Awards', 'الجوائز')),
-          ('followers', t(context, 'Followers', 'المتابعين')),
+          ('followers', t(context, 'Followers', 'المتابعون')),
         ])
           CupertinoListTile(title: Text(label), additionalInfo: Text('${data[key]}')),
         Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Most voted posts', 'أكثر منشوراتك تصويتاً'))),

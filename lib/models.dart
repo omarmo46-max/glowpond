@@ -162,7 +162,7 @@ class Store extends ChangeNotifier {
         ..replies.add(Comment('mossy', 'Great pick.'))),
     Post('food', 'taco_newt', 'Hot take: cold pizza is breakfast.',
         fx: [Span(10, 20, Fx.fire)], score: 64, age: 1),
-    Post('cats', 'luna', 'ليلى قطتي نامت على الكيبورد تاني',
+    Post('cats', 'luna', 'قطتي ليلى نامت على لوحة المفاتيح مرة أخرى',
         fx: [Span(10, 14, Fx.wave)], score: 210, age: 30),
     ],
   ];

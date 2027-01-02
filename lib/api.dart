@@ -83,20 +83,20 @@ class ApiError implements Exception {
 /// What a person should read: no class names, and Arabic for the common cases.
 String errorText(BuildContext c, Object e) {
   if (e is ApiError) {
-    if (e.status == 429) return t(c, 'Too many attempts. Wait a minute and try again.', 'محاولات كتيرة. استنى دقيقة وحاول تاني.');
-    if (e.status >= 500) return t(c, 'Something went wrong on our side. Try again.', 'حصلت مشكلة عندنا. حاول تاني.');
+    if (e.status == 429) return t(c, 'Too many attempts. Wait a minute and try again.', 'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.');
+    if (e.status >= 500) return t(c, 'Something went wrong on our side. Try again.', 'حدث خطأ لدينا. حاول مرة أخرى.');
     final arabic = Localizations.localeOf(c).languageCode == 'ar';
     if (!arabic && e.message.isNotEmpty) return e.message;
     return switch (e.status) {
       401 => t(c, 'Please sign in again.', 'سجّل الدخول من جديد.'),
-      403 => t(c, 'You are not allowed to do that.', 'مش مسموح لك تعمل كده.'),
-      404 => t(c, 'This is no longer available.', 'المحتوى ده مبقاش متاح.'),
-      409 => t(c, 'That is already taken.', 'ده مستخدم قبل كده.'),
-      _ => t(c, 'Check what you entered and try again.', 'راجع البيانات وحاول تاني.'),
+      403 => t(c, 'You are not allowed to do that.', 'غير مسموح لك بهذا الإجراء.'),
+      404 => t(c, 'This is no longer available.', 'لم يعد هذا المحتوى متاحاً.'),
+      409 => t(c, 'That is already taken.', 'هذا مستخدَم من قبل.'),
+      _ => t(c, 'Check what you entered and try again.', 'راجع البيانات وحاول مرة أخرى.'),
     };
   }
   if (e is TimeoutException || e is http.ClientException) {
-    return t(c, 'No connection. Check the internet and try again.', 'مفيش اتصال. راجع الإنترنت وحاول تاني.');
+    return t(c, 'No connection. Check the internet and try again.', 'لا يوجد اتصال. تحقق من الإنترنت وحاول مرة أخرى.');
   }
   return '$e'.replaceFirst('Exception: ', '');
 }
@@ -352,7 +352,7 @@ class _AccountState extends State<Account> {
           CupertinoTextField(controller: password, placeholder: 'Password', obscureText: true),
           const SizedBox(height: 12),
           // Without this, accounts with two-step sign-in cannot log in at all.
-          CupertinoTextField(controller: code, placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)')),
+          CupertinoTextField(controller: code, placeholder: t(context, 'Two-factor code (if on)', 'رمز التحقق بخطوتين (إن كان مفعّلاً)')),
           CupertinoButton(
               onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ForgotPassword())),
               child: Text(t(context, 'Forgot password?', 'نسيت كلمة المرور؟'))),

@@ -76,7 +76,7 @@ class StylePicker extends ConsumerWidget {
 
     Widget option(Widget label, bool chosen, int need, VoidCallback pick) => CupertinoListTile(
         title: label,
-        subtitle: glow >= need ? null : Text('${t(context, 'Unlocks at Glow', 'يُفتح عند Glow')} $need'),
+        subtitle: glow >= need ? null : Text('${t(context, 'Unlocks at Glow', 'يُفتح عند توهج')} $need'),
         trailing: Icon(glow < need ? CupertinoIcons.lock_fill : chosen ? CupertinoIcons.checkmark_alt : null),
         onTap: glow < need ? null : pick);
 

@@ -50,8 +50,8 @@ Future<void> giveGift(BuildContext context, WidgetRef ref, {required String kind
         if (e.status != 409 && e.status != 429) rethrow;
         if (!context.mounted) return;
         throw Exception(e.status == 409
-            ? t(context, 'You already gave a gift here.', 'إنت بعت هدية هنا قبل كده.')
-            : t(context, 'You reached 30 gifts today. Try again tomorrow.', 'وصلت لـ30 هدية النهاردة. جرّب بكرة.'));
+            ? t(context, 'You already gave a gift here.', 'لقد أرسلت هدية هنا من قبل.')
+            : t(context, 'You reached 30 gifts today. Try again tomorrow.', 'وصلت إلى 30 هدية اليوم. حاول غداً.'));
       }
       if (!context.mounted) return;
       giftBurst(context, pick);

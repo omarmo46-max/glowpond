@@ -32,7 +32,7 @@ Future<Map<String, String>?> askProof(BuildContext context,
                 CupertinoDialogAction(
                     isDestructiveAction: destructive,
                     onPressed: () => Navigator.pop(c, 'google'),
-                    child: Text(t(c, '$action with Google', '$action بحساب جوجل'))),
+                    child: Text(t(c, '$action with Google', '$action بحساب Google'))),
               if (links['apple'] == true && appleWorksHere)
                 CupertinoDialogAction(
                     isDestructiveAction: destructive,

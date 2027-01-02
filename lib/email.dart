@@ -28,7 +28,7 @@ class _State extends State<ChangeEmail> {
     setState(() => error = valid ? null : t(context, 'Enter a valid email.', 'أدخل بريداً إلكترونياً صحيحاً.'));
     if (!valid) return;
     final proof = await askProof(context,
-        title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'), action: t(context, 'Save', 'حفظ'));
+        title: t(context, 'Confirm it is you', 'أكّد أنك صاحب الحساب'), action: t(context, 'Save', 'حفظ'));
     if (proof == null || !mounted) return;
     setState(() => busy = true);
     await sync(context, () async {

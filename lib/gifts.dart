@@ -11,11 +11,11 @@ import 'theme.dart';
 const _names = {
   'rose': ('Rose', 'وردة'), 'tulip': ('Tulip', 'توليب'), 'daisy': ('Daisy', 'أقحوان'),
   'sunflower': ('Sunflower', 'عباد الشمس'), 'blossom': ('Blossom', 'زهر الكرز'), 'bear_brown': ('Brown bear', 'دبدوب بني'),
-  'hibiscus': ('Hibiscus', 'كركديه'), 'bouquet': ('Bouquet', 'بوكيه ورد'), 'bear_pink': ('Pink bear', 'دبدوب بينك'),
+  'hibiscus': ('Hibiscus', 'كركديه'), 'bouquet': ('Bouquet', 'بوكيه ورد'), 'bear_pink': ('Pink bear', 'دبدوب وردي'),
   'chocolate': ('Chocolate', 'شوكولاتة'), 'balloon': ('Balloon', 'بالونة'), 'lotus': ('Lotus', 'لوتس'),
-  'bear_blue': ('Blue bear', 'دبدوب أزرق'), 'bear_violet': ('Violet bear', 'دبدوب بنفسجي'), 'cake': ('Cake', 'تورتة'),
-  'bear_gold': ('Golden bear', 'دبدوب دهبي'), 'crown': ('Crown', 'تاج'), 'diamond': ('Diamond', 'ماسة'),
-  'perfume': ('Perfume', 'برفان'), 'ring': ('Ring', 'خاتم'), 'necklace': ('Necklace', 'عقد لولي'),
+  'bear_blue': ('Blue bear', 'دبدوب أزرق'), 'bear_violet': ('Violet bear', 'دبدوب بنفسجي'), 'cake': ('Cake', 'كعكة'),
+  'bear_gold': ('Golden bear', 'دبدوب ذهبي'), 'crown': ('Crown', 'تاج'), 'diamond': ('Diamond', 'ماسة'),
+  'perfume': ('Perfume', 'عطر'), 'ring': ('Ring', 'خاتم'), 'necklace': ('Necklace', 'عقد لؤلؤ'),
   'giftbox': ('Gift box', 'علبة هدية'), 'star': ('Star', 'نجمة'), 'swan': ('Crystal swan', 'بجعة كريستال'),
 };
 
@@ -188,7 +188,7 @@ class _Arrival extends StatelessWidget {
     final g = gifts.first;
     final still = MediaQuery.disableAnimationsOf(context);
     return CupertinoAlertDialog(
-      title: Text(t(context, '${g['from']} sent you a gift', '${g['from']} بعتلك هدية')),
+      title: Text(t(context, '${g['from']} sent you a gift', '${g['from']} أرسل لك هدية')),
       content: Column(children: [
         const SizedBox(height: 12),
         TweenAnimationBuilder<double>(
@@ -202,12 +202,12 @@ class _Arrival extends StatelessWidget {
             child: _Float(phase: 0, child: _art(g['gift'], 130))),
         const SizedBox(height: 8),
         Text(_label(context, g['gift'])),
-        if (gifts.length > 1) Text(t(context, 'and more in your gifts', 'وفي هدايا تانية في صفحة هداياك')),
+        if (gifts.length > 1) Text(t(context, 'and more in your gifts', 'وهناك هدايا أخرى في صفحة هداياك')),
       ]),
       actions: [
         CupertinoDialogAction(
             onPressed: () => Navigator.pop(context, true), child: Text(t(context, 'Send one back', 'رد الهدية'))),
-        CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(context, false), child: Text(t(context, 'Lovely', 'تسلم'))),
+        CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(context, false), child: Text(t(context, 'Lovely', 'شكراً لك'))),
       ],
     );
   }

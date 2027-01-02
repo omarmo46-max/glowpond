@@ -21,7 +21,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false,
     if (!own) 'spam': t(context, 'Report spam', 'بلاغ: سبام'),
     if (!own) 'abuse': t(context, 'Report abuse', 'بلاغ: إساءة'),
     if (online && p.id != null && s.user != null) 'save': p.saved ? t(context, 'Unsave', 'إلغاء الحفظ') : t(context, 'Save', 'حفظ'),
-    if (online && ref != null && !own && p.id != null && s.user != null) 'gift': t(context, 'Send a gift', 'ابعت هدية'),
+    if (online && ref != null && !own && p.id != null && s.user != null) 'gift': t(context, 'Send a gift', 'إرسال هدية'),
     if (p.image != null) 'download': t(context, 'Download picture', 'تنزيل الصورة'),
     'copy': t(context, 'Copy text', 'نسخ النص'),
     'share': t(context, 'Copy share card', 'نسخ بطاقة المشاركة'),
@@ -30,7 +30,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false,
     'why': t(context, 'Why am I seeing this?', 'لماذا يظهر لي هذا؟'),
     if (!own) 'less': t(context, 'Not interested in p/${p.pond}', 'غير مهتم بـ p/${p.pond}'),
     if (own) 'lock': p.locked ? t(context, 'Unlock comments', 'فتح التعليقات') : t(context, 'Lock comments', 'قفل التعليقات'),
-    if (s.user != null) 'cross': t(context, 'Crosspost', 'إعادة نشر في Pond آخر'),
+    if (s.user != null) 'cross': t(context, 'Crosspost', 'إعادة نشر في بركة أخرى'),
     if (own && p.removed == null) 'edit': t(context, 'Edit post', 'تعديل المنشور'),
     if (online && s.user != null && p.id != null)
       'follow': s.followedPosts.contains(p.id) ? t(context, 'Unfollow post', 'إلغاء متابعة المنشور') : t(context, 'Follow post', 'متابعة المنشور'),
@@ -95,7 +95,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false,
       await api('posts/${p.id}/follow', {'following': on});
       s.change(() => on ? s.followedPosts.add(p.id!) : s.followedPosts.remove(p.id));
       if (context.mounted) {
-        toast(context, on ? t(context, 'You will hear about new comments.', 'هيوصلك إشعار بالتعليقات الجديدة.') : t(context, 'Unfollowed', 'ألغيت المتابعة'));
+        toast(context, on ? t(context, 'You will hear about new comments.', 'ستصلك إشعارات بالتعليقات الجديدة.') : t(context, 'Unfollowed', 'أُلغيت المتابعة'));
       }
     });
     return;
@@ -106,7 +106,7 @@ Future<void> postMenu(BuildContext context, Store s, Post p, {bool full = false,
     final nav = Navigator.of(context);
     await sync(context, () async {
       await api('posts/${p.id}/archive', {'archived': true});
-      if (context.mounted) toast(context, t(context, 'Archived. Find it in Explore.', 'اتأرشف. هتلاقيه في استكشاف.'));
+      if (context.mounted) toast(context, t(context, 'Archived. Find it in Explore.', 'تمت الأرشفة. ستجده في «استكشاف».'));
       s.change(() => s.posts.remove(p));
       if (full && nav.canPop()) nav.pop();
     });

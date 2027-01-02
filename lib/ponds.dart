@@ -45,7 +45,7 @@ class _PondsState extends ConsumerState<Ponds> {
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: CupertinoSearchTextField(
-                placeholder: t(context, 'Search Ponds', 'ابحث في Ponds'),
+                placeholder: t(context, 'Search Ponds', 'ابحث في البرك'),
                 onChanged: (v) => setState(() => query = v.trim().toLowerCase()))),
         Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -59,7 +59,7 @@ class _PondsState extends ConsumerState<Ponds> {
               },
             )),
         if (list.isEmpty)
-          Padding(padding: const EdgeInsets.all(32), child: Text(t(context, 'No matching Ponds.', 'لا توجد Ponds مطابقة.'), textAlign: TextAlign.center))
+          Padding(padding: const EdgeInsets.all(32), child: Text(t(context, 'No matching Ponds.', 'لا توجد برك مطابقة.'), textAlign: TextAlign.center))
         else
           CupertinoListSection.insetGrouped(children: [
             for (final p in list)
@@ -72,12 +72,12 @@ class _PondsState extends ConsumerState<Ponds> {
           ]),
         if (s.user != null)
           CupertinoButton(
-              child: Text(t(context, 'Create a Pond', 'أنشئ Pond')),
+              child: Text(t(context, 'Create a Pond', 'أنشئ بركة')),
               onPressed: () async {
                 final name = (await ask(context, t(context, 'Pond name', 'اسم المجتمع')))?.toLowerCase();
                 if (name == null || !context.mounted) return;
                 if (!RegExp(r'^[a-z0-9_]{3,21}$').hasMatch(name)) {
-                  return toast(context, t(context, 'Use 3 to 21 letters, numbers or _', 'استخدم من 3 إلى 21 حرف إنجليزي أو رقم أو _'));
+                  return toast(context, t(context, 'Use 3 to 21 letters, numbers or _', 'استخدم من 3 إلى 21 حرفاً إنجليزياً أو رقماً أو _'));
                 }
                 if (s.ponds.containsKey(name)) return toast(context, t(context, 'That name is taken', 'الاسم مستخدم'));
                 var ok = !online;
@@ -106,6 +106,9 @@ final pondStaff = FutureProvider.autoDispose.family<bool, String>((ref, name) as
   return (await api('ponds/$name/hub') as Map)['staff'] == true;
 });
 
+Widget _row(IconData icon, String title, VoidCallback onTap) =>
+    CupertinoListTile(leading: Icon(icon), title: Text(title), trailing: const CupertinoListTileChevron(), onTap: onTap);
+
 class PondPage extends ConsumerWidget {
   const PondPage(this.name, {super.key});
   final String name;
@@ -127,30 +130,42 @@ class PondPage extends ConsumerWidget {
     return CupertinoPageScaffold(
       navigationBar: CupertinoNavigationBar(middle: Text('p/$name')),
       child: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(rules.isEmpty ? t(context, 'No rules yet.', 'لا توجد قواعد بعد.') : rules),
-        Wrap(children: [
-          CupertinoButton(
-              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondSearch(name))),
-              child: Text(t(context, 'Search this pond', 'ابحث في البركة'))),
+        CupertinoListSection.insetGrouped(
+            margin: EdgeInsets.zero,
+            header: Text(t(context, 'Rules', 'القواعد')),
+            children: [Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(rules.isEmpty ? t(context, 'No rules yet.', 'لا توجد قواعد بعد.') : rules))]),
+        const SizedBox(height: 16),
+        CupertinoListSection.insetGrouped(margin: EdgeInsets.zero, children: [
+          _row(CupertinoIcons.search, t(context, 'Search this pond', 'ابحث في البركة'),
+              () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondSearch(name)))),
           if (online && s.user != null)
-            CupertinoButton(
-                onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondHub(name))),
-                child: Text(t(context, 'Pond hub', 'مركز البركة'))),
-          if (online && s.user != null && s.joined.contains(name))
-            CupertinoButton(
-                onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondMembers(name, s.user!))),
-                child: Text(t(context, 'Members', 'الأعضاء'))),
+            _row(CupertinoIcons.square_grid_2x2, t(context, 'Pond hub', 'مركز البركة'),
+                () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondHub(name)))),
+          if (online && s.user != null && s.joined.contains(name)) ...[
+            _row(CupertinoIcons.person_2, t(context, 'Members', 'الأعضاء'),
+                () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PondMembers(name, s.user!)))),
+            _row(CupertinoIcons.tag, t(context, 'My flair here', 'شارتي هنا'), () async {
+              final flair = await ask(context, t(context, 'Flair (20), empty to remove', 'الشارة (20)، فارغ للإزالة'));
+              if (flair == null || !context.mounted) return;
+              await sync(context, () async {
+                await api('ponds/$name/flair', {'flair': flair});
+                await reload(s);
+              });
+            }),
+          ],
         ]),
         // Shown to moderators only; the server checks again.
-        if (staff)
-          Wrap(children: [
-            CupertinoButton(
-                child: Text(t(context, 'Mod tools', 'أدوات الإشراف')),
-                onPressed: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(builder: (_) => Moderation(pond: name)))),
-            CupertinoButton(
-                child: Text(t(context, 'Edit rules', 'تعديل القواعد')),
-                onPressed: () async {
+        if (staff) ...[
+          const SizedBox(height: 16),
+          CupertinoListSection.insetGrouped(
+              margin: EdgeInsets.zero,
+              header: Text(t(context, 'Moderation', 'الإشراف')),
+              children: [
+                _row(CupertinoIcons.shield, t(context, 'Mod tools', 'أدوات الإشراف'),
+                    () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => Moderation(pond: name)))),
+                _row(CupertinoIcons.pencil, t(context, 'Edit rules', 'تعديل القواعد'), () async {
                   final text = await ask(context, t(context, 'Rules', 'القواعد'), rules);
                   if (text == null || !context.mounted) return;
                   await sync(context, () async {
@@ -158,20 +173,15 @@ class PondPage extends ConsumerWidget {
                     s.change(() => s.ponds[name] = text);
                   });
                 }),
-            for (final a in {'ban': t(context, 'Ban', 'حظر'), 'unban': t(context, 'Unban', 'فك الحظر'), 'mod': t(context, 'Make mod', 'تعيين مشرف'), 'unmod': t(context, 'Remove mod', 'إلغاء الإشراف')}.entries)
-              CupertinoButton(onPressed: () => member(context, a.key, a.value), child: Text(a.value)),
-          ]),
-        if (online && s.user != null && s.joined.contains(name))
-          CupertinoButton(
-              child: Text(t(context, 'My flair here', 'شارتي هنا')),
-              onPressed: () async {
-                final flair = await ask(context, t(context, 'Flair (20), empty to remove', 'الشارة (20)، فارغ للإزالة'));
-                if (flair == null || !context.mounted) return;
-                await sync(context, () async {
-                  await api('ponds/$name/flair', {'flair': flair});
-                  await reload(s);
-                });
-              }),
+                for (final a in {
+                  'ban': (CupertinoIcons.nosign, t(context, 'Ban', 'حظر')),
+                  'unban': (CupertinoIcons.arrow_uturn_left, t(context, 'Unban', 'فك الحظر')),
+                  'mod': (CupertinoIcons.person_add, t(context, 'Make mod', 'تعيين مشرف')),
+                  'unmod': (CupertinoIcons.person_badge_minus, t(context, 'Remove mod', 'إلغاء الإشراف')),
+                }.entries)
+                  _row(a.value.$1, a.value.$2, () => member(context, a.key, a.value.$2)),
+              ]),
+        ],
         // Pinned posts come first.
         for (final p in [
           ...s.visible.where((p) => p.pond == name && p.pinned),

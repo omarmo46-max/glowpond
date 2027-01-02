@@ -66,7 +66,7 @@ class _SignUpState extends ConsumerState<SignUp> {
         ]),
         if (name.isNotEmpty)
           Text(valid ? t(context, 'Available', 'متاح') : taken
-              ? '${t(context, 'Taken. Try', 'مستخدم. جرّب')} ${name}_glow'
+              ? '${t(context, 'Taken. Try', 'مستخدَم. جرّب')} ${name}_glow'
               : t(context, '3-20 letters, numbers or _', 'من 3 إلى 20 حرفاً إنجليزياً أو رقماً أو _')),
         if (online) ...[
           CupertinoTextField(placeholder: 'Email', onChanged: (v) => email = v.trim()),
@@ -450,17 +450,17 @@ class _ForgotState extends ConsumerState<ForgotPassword> {
           CupertinoTextField(controller: email, placeholder: 'Email', enabled: !sent, keyboardType: TextInputType.emailAddress),
           if (sent) ...[
             const SizedBox(height: 8),
-            Text(t(context, 'If this email has an account, a code is on its way.', 'إذا كان لهذا الإيميل حساب فالكود في الطريق.')),
+            Text(t(context, 'If this email has an account, a code is on its way.', 'إذا كان لهذا البريد حساب فالرمز في الطريق.')),
             const SizedBox(height: 8),
-            CupertinoTextField(controller: code, placeholder: t(context, '6-digit code', 'الكود (6 أرقام)'), keyboardType: TextInputType.number),
+            CupertinoTextField(controller: code, placeholder: t(context, '6-digit code', 'الرمز (6 أرقام)'), keyboardType: TextInputType.number),
             const SizedBox(height: 12),
             CupertinoTextField(controller: password, obscureText: true, placeholder: t(context, 'New password (8+)', 'كلمة المرور الجديدة (8+)')),
-            CupertinoTextField(controller: totp, placeholder: t(context, 'Two-factor code (if on)', 'كود التحقق بخطوتين (لو مفعّل)')),
+            CupertinoTextField(controller: totp, placeholder: t(context, 'Two-factor code (if on)', 'رمز التحقق بخطوتين (إن كان مفعّلاً)')),
           ],
           const SizedBox(height: 16),
           CupertinoButton.filled(
               onPressed: busy ? null : next,
-              child: Text(sent ? t(context, 'Save password', 'حفظ كلمة المرور') : t(context, 'Send code', 'أرسل الكود'))),
+              child: Text(sent ? t(context, 'Save password', 'حفظ كلمة المرور') : t(context, 'Send code', 'أرسل الرمز'))),
         ])),
       );
 }

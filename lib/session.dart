@@ -132,12 +132,12 @@ class _VerifyEmailState extends State<VerifyEmail> {
 
   @override
   Widget build(BuildContext context) => CupertinoPageScaffold(
-        navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Verify email', 'تأكيد الإيميل'))),
+        navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Verify email', 'تأكيد البريد الإلكتروني'))),
         child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
-          Text(t(context, 'We sent a 6-digit code to your email.', 'أرسلنا كوداً من 6 أرقام إلى إيميلك.')),
+          Text(t(context, 'We sent a 6-digit code to your email.', 'أرسلنا رمزاً من 6 أرقام إلى بريدك الإلكتروني.')),
           const SizedBox(height: 12),
           CupertinoTextField(controller: code, keyboardType: TextInputType.number,
-              placeholder: t(context, '6-digit code', 'الكود (6 أرقام)')),
+              placeholder: t(context, '6-digit code', 'الرمز (6 أرقام)')),
           const SizedBox(height: 16),
           CupertinoButton.filled(onPressed: busy ? null : confirm, child: Text(t(context, 'Confirm', 'تأكيد'))),
           CupertinoButton(onPressed: send, child: Text(t(context, 'Send again', 'أرسل مرة أخرى'))),

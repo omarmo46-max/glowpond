@@ -307,7 +307,7 @@ class _ArchiveState extends ConsumerState<Archive> {
           else if (rows == null)
             const Padding(padding: EdgeInsets.all(32), child: CupertinoActivityIndicator())
           else if (rows!.isEmpty)
-            _empty(t(context, 'Nothing archived.', 'الأرشيف فاضي.')),
+            _empty(t(context, 'Nothing archived.', 'الأرشيف فارغ.')),
           for (final row in rows ?? const [])
             CupertinoListTile(
                 title: Text(row['text'], maxLines: 2),

@@ -304,64 +304,50 @@ class Settings extends ConsumerWidget {
           row(t(context, 'Data saver (still stickers)', 'توفير البيانات (ملصقات ثابتة)'), dataSaverProvider),
           row('العربية', arabicProvider),
         ])),
-        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Account and security', 'الحساب والأمان')), children: [
-          if (online && ref.watch(storeProvider).user != null)
-            CupertinoListTile(
-                leading: const Icon(CupertinoIcons.link),
-                title: Text(t(context, 'Linked accounts', 'الحسابات المربوطة')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => const LinkedAccounts()))),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Account', 'الحساب')), children: [
           if (ref.watch(storeProvider).user != null)
-            CupertinoListTile(
-                leading: const Icon(CupertinoIcons.lock_fill),
-                title: Text(t(context, 'App lock (code)', 'قفل التطبيق برمز')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
-                    builder: (_) => PinSetup(ref.read(storeProvider).user!)))),
-        ])),
-        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'More', 'المزيد')), children: [
+            _nav(context, CupertinoIcons.person_crop_circle, t(context, 'My page', 'صفحتي'), () => UserPage(ref.read(storeProvider).user!)),
+          _nav(context, CupertinoIcons.smiley, t(context, 'My avatar', 'الأفاتار'), () => const AvatarMaker()),
           if (online && ref.watch(storeProvider).user != null)
-            CupertinoListTile(
-                title: Text(t(context, 'Send a complaint', 'إرسال شكوى أو اقتراح')), onTap: () => sendFeedback(context)),
+            _nav(context, CupertinoIcons.person_2, t(context, 'Accounts', 'الحسابات'), () => Accounts(ref.read(storeProvider))),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.mail, t(context, 'Change email', 'تغيير البريد الإلكتروني'), () => const ChangeEmail()),
+          if (online && ref.watch(storeProvider).user != null && !ref.watch(storeProvider).verified)
+            _nav(context, CupertinoIcons.checkmark_seal, t(context, 'Verify email', 'تأكيد البريد الإلكتروني'), () => VerifyEmail(ref.read(storeProvider))),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Security', 'الأمان')), children: [
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.lock, t(context, 'Change password', 'تغيير كلمة المرور'), () => const ChangePassword()),
+          if (ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.lock_shield, t(context, 'Two-factor sign-in', 'التحقق بخطوتين'), () => const TwoFactorPage()),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.link, t(context, 'Linked accounts', 'الحسابات المربوطة'), () => const LinkedAccounts()),
+          if (ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.lock_fill, t(context, 'App lock (code)', 'قفل التطبيق برمز'), () => PinSetup(ref.read(storeProvider).user!)),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.shield, t(context, 'Account and safety', 'الحساب والأمان'), () => AccountSafety(ref.read(storeProvider))),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Privacy and content', 'الخصوصية والمحتوى')), children: [
+          _nav(context, CupertinoIcons.hand_raised, t(context, 'Blocked and muted', 'المحظورون والمكتومون'), () => const BlockedUsers()),
+          _nav(context, CupertinoIcons.slider_horizontal_3, t(context, 'Feed filters and muting', 'الفلاتر والكتم'), () => const MutedWords()),
+          _nav(context, CupertinoIcons.eye_slash, t(context, 'Hidden posts', 'المنشورات المخفية'), () => const HiddenPosts()),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.tray, t(context, 'Inbox', 'الوارد'), () => const Inbox()),
+          if (online && ref.watch(storeProvider).user != null)
+            _nav(context, CupertinoIcons.arrow_counterclockwise, t(context, 'Removed posts and appeals', 'المنشورات المُزالة والاستئناف'), () => const Moderation()),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Discover', 'الاستكشاف')), children: [
+          _nav(context, CupertinoIcons.compass, t(context, 'Explore and tools', 'استكشاف وأدوات'), () => const Tools()),
+          _nav(context, CupertinoIcons.search, t(context, 'Explore', 'استكشاف'), () => const Explore()),
+          _nav(context, CupertinoIcons.drop, t(context, 'Ponds', 'البرك'), () => const Ponds()),
+          _nav(context, CupertinoIcons.square_stack_3d_up, t(context, 'Sticker store', 'متجر الملصقات'), () => const StickerStore()),
           CupertinoListTile(
-              leading: const Icon(CupertinoIcons.compass),
-              title: Text(t(context, 'Explore and tools', 'استكشاف وأدوات')),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute<void>(builder: (_) => const Tools()))),
-          CupertinoListTile(
-              title: Text(t(context, 'Feed filters and muting', 'الفلاتر والكتم')),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute<void>(builder: (_) => const MutedWords()))),
-          CupertinoListTile(
+              leading: const Icon(CupertinoIcons.flame),
               title: Text(t(context, 'Daily streak', 'أيامك المتتالية')),
               trailing: Text('🔥 ${streak(ref.watch(storeProvider).days, DateTime.now())}')),
-          if (ref.watch(storeProvider).user != null)
-            CupertinoListTile(
-                title: Text(t(context, 'My page', 'صفحتي')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(
-                    builder: (_) => UserPage(ref.read(storeProvider).user!)))),
-          for (final e in {
-            t(context, 'My avatar', 'الأفاتار'): const AvatarMaker(),
-            if (online && ref.watch(storeProvider).user != null) t(context, 'Change email', 'تغيير البريد الإلكتروني'): const ChangeEmail(),
-            t(context, 'Blocked and muted', 'المحظورون والمكتومون'): const BlockedUsers(),
-            t(context, 'Hidden posts', 'المنشورات المخفية'): const HiddenPosts(),
-            t(context, 'Explore', 'استكشاف'): const Explore(),
-            t(context, 'Community rules', 'قواعد المجتمع'): const InfoPage.rules(),
-            t(context, 'Sticker store', 'متجر الملصقات'): const StickerStore(),
-            t(context, 'Privacy', 'الخصوصية'): const InfoPage.privacy(),
-            if (online && ref.watch(storeProvider).user != null) t(context, 'Inbox', 'الوارد'): const Inbox(),
-            if (online && ref.watch(storeProvider).user != null)
-              t(context, 'Removed posts and appeals', 'المزال والاستئناف'): const Moderation(),
-          }.entries)
-            CupertinoListTile(
-                title: Text(e.key),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => e.value))),
+          _nav(context, CupertinoIcons.bubble_left, 'Bloop', () => const Gallery()),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Sounds', 'الأصوات')), children: [
           row(t(context, 'Sounds', 'الأصوات'), soundProvider),
           if (ref.watch(soundProvider))
             CupertinoListTile(
@@ -375,70 +361,54 @@ class Settings extends ConsumerWidget {
                   },
                   children: {'drop': Text(t(context, 'Drop', 'قطرة')), 'bloop': const Text('Bloop')},
                 )),
+        ])),
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Help and information', 'المساعدة والمعلومات')), children: [
+          if (online && ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                leading: const Icon(CupertinoIcons.paperplane),
+                title: Text(t(context, 'Send a complaint', 'إرسال شكوى أو اقتراح')),
+                onTap: () => sendFeedback(context)),
+          _nav(context, CupertinoIcons.doc_text, t(context, 'Community rules', 'قواعد المجتمع'), () => const InfoPage.rules()),
+          _nav(context, CupertinoIcons.hand_raised_fill, t(context, 'Privacy', 'الخصوصية'), () => const InfoPage.privacy()),
           CupertinoListTile(
-              title: const Text('Ponds'),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute(builder: (_) => const Ponds()))),
-          CupertinoListTile(
-              title: Text(t(context, 'Bloop tour', 'جولة Bloop')),
-              onTap: () => tour(context)),
-          if (ref.watch(storeProvider).user != null) ...[
-            if (online) CupertinoListTile(
+                leading: const Icon(CupertinoIcons.question_circle),
+                title: Text(t(context, 'Bloop tour', 'جولة Bloop')),
+                onTap: () => tour(context)),
+          if (online && ref.watch(storeProvider).user != null)
+            CupertinoListTile(
+                leading: const Icon(CupertinoIcons.arrow_down_doc),
                 title: Text(t(context, 'Copy my data', 'نسخ بياناتي')),
                 onTap: () => exportData(context)),
-            if (online && !ref.watch(storeProvider).verified) CupertinoListTile(
-                title: Text(t(context, 'Verify email', 'تأكيد الإيميل')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => VerifyEmail(ref.read(storeProvider))))),
-            if (online) CupertinoListTile(
-                title: Text(t(context, 'Account and safety', 'الحساب والأمان')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => AccountSafety(ref.read(storeProvider))))),
-            if (online) CupertinoListTile(
-                title: Text(t(context, 'Change password', 'تغيير كلمة المرور')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => const ChangePassword()))),
-            if (online)
-              CupertinoListTile(
-                  title: Text(t(context, 'Accounts', 'الحسابات')),
-                  trailing: const CupertinoListTileChevron(),
-                  onTap: () => Navigator.of(context, rootNavigator: true)
-                      .push(CupertinoPageRoute<void>(builder: (_) => Accounts(ref.read(storeProvider))))),
-            CupertinoListTile(
+          if (!online)
+            _nav(context, CupertinoIcons.flag, t(context, 'Mod queue', 'طابور البلاغات'), () => const ModQueue()),
+        ])),
+        if (ref.watch(storeProvider).user != null)
+        SliverToBoxAdapter(child: CupertinoListSection.insetGrouped(header: Text(t(context, 'Session', 'الجلسة')), children: [
+          CupertinoListTile(
+                leading: const Icon(CupertinoIcons.square_arrow_right),
                 title: Text(t(context, 'Log out', 'تسجيل الخروج')),
                 onTap: () async {
                   if (await sure(context, t(context, 'Log out?', 'تسجيل الخروج؟'), t(context, 'Log out', 'خروج')) && context.mounted) {
                     await signOut(ref.read(storeProvider));
                   }
                 }),
-            CupertinoListTile(
-                title: Text(t(context, 'Two-factor sign-in', 'التحقق بخطوتين')),
-                trailing: const CupertinoListTileChevron(),
-                onTap: () => Navigator.of(context, rootNavigator: true)
-                    .push(CupertinoPageRoute<void>(builder: (_) => const TwoFactorPage()))),
-            CupertinoListTile(
+          CupertinoListTile(
+                leading: const Icon(CupertinoIcons.pause_circle),
                 title: Text(t(context, 'Pause account', 'إيقاف الحساب مؤقتاً')),
                 onTap: () => pauseAccount(context, ref.read(storeProvider))),
-            CupertinoListTile(
+          CupertinoListTile(
+                leading: const Icon(CupertinoIcons.trash),
                 title: Text(t(context, 'Delete account', 'حذف الحساب'), style: const TextStyle(color: CupertinoColors.systemRed)),
                 onTap: () => deleteAccount(context, ref.read(storeProvider))),
-          ],
-          CupertinoListTile(
-              title: const Text('Bloop'),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute(builder: (_) => const Gallery()))),
-          if (!online) CupertinoListTile(
-              title: Text(t(context, 'Mod queue', 'طابور البلاغات')),
-              trailing: const CupertinoListTileChevron(),
-              onTap: () => Navigator.of(context, rootNavigator: true)
-                  .push(CupertinoPageRoute(builder: (_) => const ModQueue()))),
         ])),
       ]),
     );
   }
 }
+
+/// A settings row that opens a page: icon, title and chevron.
+Widget _nav(BuildContext context, IconData icon, String title, Widget Function() page) => CupertinoListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    trailing: const CupertinoListTileChevron(),
+    onTap: () => Navigator.of(context, rootNavigator: true).push(CupertinoPageRoute<void>(builder: (_) => page())));

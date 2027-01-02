@@ -123,7 +123,7 @@ class _ChatsState extends ConsumerState<Chats> {
                 ]),
               if (online) Groups(open: (room, title) => open(room, title)),
               if (s.joined.any((p) => p != profilePond))
-                CupertinoListSection.insetGrouped(header: Text(t(context, 'Community rooms', 'غرف Ponds')), children: [
+                CupertinoListSection.insetGrouped(header: Text(t(context, 'Community rooms', 'غرف البرك')), children: [
                   for (final p in s.joined.where((p) => p != profilePond))
                     CupertinoListTile(
                         leading: const Icon(CupertinoIcons.circle_grid_hex),
@@ -509,7 +509,7 @@ class _RoomState extends ConsumerState<Room> {
     final me = ref.watch(storeProvider).user;
     Widget action(String label, String path, bool leave) => CupertinoButton(
         onPressed: () async {
-          if (path == 'block' && !await sure(context, t(context, 'Block this conversation?', 'حظر المحادثة دي؟'), label)) return;
+          if (path == 'block' && !await sure(context, t(context, 'Block this conversation?', 'هل تريد حظر هذه المحادثة؟'), label)) return;
           if (!context.mounted) return;
           await sync(context, () async {
               await api('dms/${widget.dm!['id']}/$path', {});

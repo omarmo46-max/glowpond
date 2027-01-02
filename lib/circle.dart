@@ -190,7 +190,7 @@ class _Guess extends ConsumerWidget {
       _note(t(context, 'Which pond will shine most this week?', 'أي بركة ستتوهج أكثر هذا الأسبوع؟')),
       if (before != null && winner != null)
         _note(before == winner
-            ? t(context, 'Last week you guessed right 🎉', 'توقعك الأسبوع الماضي صحيح 🎉')
+            ? t(context, 'Last week you guessed right 🎉', 'كان توقعك الأسبوع الماضي صحيحاً 🎉')
             : t(context, 'Last week the winner was p/$winner', 'الفائز الأسبوع الماضي p/$winner')),
       for (final pond in s.ponds.keys)
         CupertinoListTile(

@@ -668,7 +668,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                       child: Text(t(m, 'Delete comment', 'حذف التعليق'))),
                 if (!own && s.user != null && c.id != null && online)
                   CupertinoActionSheetAction(
-                      onPressed: () => Navigator.pop(m, 'gift'), child: Text(t(m, 'Send a gift', 'ابعت هدية'))),
+                      onPressed: () => Navigator.pop(m, 'gift'), child: Text(t(m, 'Send a gift', 'إرسال هدية'))),
                 if (!own && s.user != null && c.id != null)
                   CupertinoActionSheetAction(
                       isDestructiveAction: true,
@@ -701,7 +701,7 @@ class _PostPageState extends ConsumerState<PostPage> {
     }
     if (pick == 'delete' &&
         mounted &&
-        await sure(context, t(context, 'Delete this comment?', 'تحذف التعليق؟'), t(context, 'Delete', 'حذف')) && mounted) {
+        await sure(context, t(context, 'Delete this comment?', 'هل تريد حذف التعليق؟'), t(context, 'Delete', 'حذف')) && mounted) {
       if (!online) {
         s.change(() => c.deleted = true);
       } else if (c.id != null) {

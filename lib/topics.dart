@@ -41,7 +41,7 @@ class _TopicsState extends State<Topics> {
               child: CupertinoTextField(
                   controller: title,
                   maxLength: 60,
-                  placeholder: t(context, 'New topic, then press enter', 'موضوع جديد، وبعدين إدخال'),
+                  placeholder: t(context, 'New topic, then press enter', 'موضوع جديد، ثم إدخال'),
                   onSubmitted: (v) => sync(context, () async {
                         if (v.trim().isEmpty) return;
                         await api('groups/${widget.group}/topics', {'title': v.trim()});

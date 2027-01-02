@@ -36,7 +36,7 @@ class _LinkedState extends State<LinkedAccounts> {
 
   Future<void> change(String provider, bool linked) async {
     final proof = await askProof(context,
-        title: t(context, 'Confirm it is you', 'أكّد إنك صاحب الحساب'),
+        title: t(context, 'Confirm it is you', 'أكّد أنك صاحب الحساب'),
         action: t(context, 'Continue', 'متابعة'));
     if (proof == null || !mounted) return;
     setState(() => busy = true);

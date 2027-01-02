@@ -165,7 +165,7 @@ class _UserPageState extends ConsumerState<UserPage> {
                       child: Text(t(context, 'Block', 'حظر')),
                       onPressed: () async {
                         final yes = await sure(context, t(context, 'Block $name?', 'حظر $name؟'), t(context, 'Block', 'حظر'),
-                            t(context, 'You will stop following each other.', 'المتابعة هتتلغي من الناحيتين.'));
+                            t(context, 'You will stop following each other.', 'ستُلغى المتابعة من الطرفين.'));
                         if (!yes || !context.mounted) return;
                         await setBlocked(context, s, name, true);
                         if (context.mounted) Navigator.pop(context);

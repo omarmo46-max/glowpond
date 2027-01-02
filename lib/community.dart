@@ -38,11 +38,11 @@ class SharedPost extends StatelessWidget {
 
 Future<void> repost(BuildContext context, Store s, Post post) async {
   final ponds = s.joined.toList()..sort();
-  if (ponds.isEmpty) return toast(context, t(context, 'Join a pond first', 'انضم لبركة الأول'));
+  if (ponds.isEmpty) return toast(context, t(context, 'Join a pond first', 'انضم إلى بركة أولاً'));
   final pond = await showCupertinoModalPopup<String>(
       context: context,
       builder: (c) => CupertinoActionSheet(
-            title: Text(t(c, 'Share to which pond?', 'تشاركه في أنهي بركة؟')),
+            title: Text(t(c, 'Share to which pond?', 'في أي بركة تريد مشاركته؟')),
             actions: [for (final p in ponds) CupertinoActionSheetAction(onPressed: () => Navigator.pop(c, p), child: Text('p/$p'))],
             cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(c), child: Text(t(c, 'Cancel', 'إلغاء'))),
           ));
@@ -134,7 +134,7 @@ class _QueueState extends State<ApprovalQueue> {
                           if (p['link'] != null) Text('${p['link']}'),
                           for (final option in p['poll'] as List) Text('• $option'),
                           for (final image in p['images'] as List) PostImage(image),
-                          if (p['video'] == true) Text(t(context, 'Has a video', 'فيه فيديو')),
+                          if (p['video'] == true) Text(t(context, 'Has a video', 'يحتوي على فيديو')),
                           Row(children: [
                             CupertinoButton(onPressed: () => act('posts/${p['id']}/decide', {'approve': true}), child: Text(t(context, 'Approve', 'موافقة'))),
                             CupertinoButton(onPressed: () => reject(p['id']), child: Text(t(context, 'Reject', 'رفض'))),
@@ -203,7 +203,7 @@ class _SafetyState extends State<AccountSafety> {
                 children: {
                   'all': Text(t(context, 'Everyone', 'الكل')),
                   'following': Text(t(context, 'People I follow', 'من أتابعهم')),
-                  'none': Text(t(context, 'No one', 'محدش')),
+                  'none': Text(t(context, 'No one', 'لا أحد')),
                 }),
           const SizedBox(height: 24),
           CupertinoButton(
@@ -212,9 +212,9 @@ class _SafetyState extends State<AccountSafety> {
                     await const FlutterSecureStorage().write(key: 'token', value: r['token']);
                     // The saved-accounts list must hold the new token too.
                     await refreshSession(widget.store);
-                    if (context.mounted) toast(context, t(context, 'Other devices signed out', 'تم الخروج من الأجهزة التانية'));
+                    if (context.mounted) toast(context, t(context, 'Other devices signed out', 'تم تسجيل الخروج من الأجهزة الأخرى'));
                   }),
-              child: Text(t(context, 'Sign out other devices', 'تسجيل الخروج من الأجهزة التانية'))),
+              child: Text(t(context, 'Sign out other devices', 'تسجيل الخروج من الأجهزة الأخرى'))),
         ])),
       );
 }
@@ -248,5 +248,5 @@ class _BellState extends State<PostBell> {
                 if (mounted) setState(() => on = !on!);
               }),
       child: Icon(on == true ? CupertinoIcons.bell_fill : CupertinoIcons.bell,
-          semanticLabel: t(context, 'Notify me about their posts', 'نبهني بمنشوراته')));
+          semanticLabel: t(context, 'Notify me about their posts', 'أشعرني بمنشوراته')));
 }

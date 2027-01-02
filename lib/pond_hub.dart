@@ -59,7 +59,7 @@ class _HubState extends State<PondHub> {
     if (key != 'minGlow') return save({key: value});
     // A typo must not silently reset the limit to zero.
     final n = int.tryParse(value);
-    if (n == null || n < 0 || n > 100000) return toast(context, t(context, 'Enter a number from 0 to 100000', 'اكتب رقم من 0 إلى 100000'));
+    if (n == null || n < 0 || n > 100000) return toast(context, t(context, 'Enter a number from 0 to 100000', 'اكتب رقماً من 0 إلى 100000'));
     await save({key: n});
   }
 
@@ -81,7 +81,7 @@ class _HubState extends State<PondHub> {
     final title = await _ask(context, t(context, 'Event name, empty to remove', 'اسم الحدث، فارغ للإزالة'));
     if (title == null || !mounted) return;
     if (title.isEmpty) return save({'eventTitle': ''});
-    final days = await _ask(context, t(context, 'Starts in how many days?', 'يبدأ بعد كم يوم؟'), '1');
+    final days = await _ask(context, t(context, 'Starts in how many days?', 'بعد كم يوماً يبدأ؟'), '1');
     final n = int.tryParse(days ?? '');
     if (n == null || n < 1 || n > 365 || !mounted) return;
     await save({'eventTitle': title, 'eventAt': DateTime.now().add(Duration(days: n)).toUtc().toIso8601String()});
@@ -135,8 +135,8 @@ class _HubState extends State<PondHub> {
                       () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => ApprovalQueue(widget.pond)))),
                   button(t(context, 'Edit notes', 'تعديل الملاحظات'), () => edit('modNotes', t(context, 'Notes', 'ملاحظات'), i['modNotes'])),
                   button(t(context, 'Edit FAQ', 'تعديل الأسئلة الشائعة'), () => edit('faq', 'FAQ', i['faq'])),
-                  button('${t(context, 'Minimum Glow to post', 'أقل Glow للنشر')}: ${i['minGlow']}',
-                      () => edit('minGlow', t(context, 'Minimum Glow', 'أقل Glow'), '${i['minGlow']}')),
+                  button('${t(context, 'Minimum Glow to post', 'أقل توهج للنشر')}: ${i['minGlow']}',
+                      () => edit('minGlow', t(context, 'Minimum Glow', 'أقل توهج'), '${i['minGlow']}')),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
                   button(t(context, 'Invite someone', 'ادعُ شخصاً'), () async {
                     final name = await _ask(context, t(context, 'Username', 'اسم المستخدم'));

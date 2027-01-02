@@ -13,10 +13,10 @@ Future<void> showShare(BuildContext context, Store s, Post p) async {
   final id = p.id;
   final text = '🐸 Glowpond · p/${p.pond}\n${p.author}: ${p.text}${id == null ? '' : '\n${postLink(id)}'}';
   final items = <(String, IconData, String)>[
-    if (online && id != null && s.user != null) ('chat', CupertinoIcons.paperplane, t(context, 'Send in chat', 'ابعت في الدردشة')),
+    if (online && id != null && s.user != null) ('chat', CupertinoIcons.paperplane, t(context, 'Send in chat', 'إرسال في الدردشة')),
     if (online && id != null && s.user != null && p.pond != profilePond) ('repost', CupertinoIcons.repeat, t(context, 'Repost', 'إعادة نشر')),
     if (id != null) ('link', CupertinoIcons.link, t(context, 'Copy link', 'انسخ الرابط')),
-    if (id != null) ('qr', CupertinoIcons.qrcode, t(context, 'QR code', 'كود QR')),
+    if (id != null) ('qr', CupertinoIcons.qrcode, t(context, 'QR code', 'رمز QR')),
     ('whatsapp', CupertinoIcons.chat_bubble_2, t(context, 'WhatsApp', 'واتساب')),
     ('telegram', CupertinoIcons.location_north, t(context, 'Telegram', 'تليجرام')),
     ('copy', CupertinoIcons.doc_on_doc, t(context, 'Copy text', 'انسخ النص')),
@@ -60,7 +60,7 @@ Future<void> _toChat(BuildContext context, String text) async {
   final ok = await showCupertinoDialog<bool>(
       context: context,
       builder: (c) => CupertinoAlertDialog(
-            title: Text(t(c, 'Send to', 'ابعت إلى')),
+            title: Text(t(c, 'Send to', 'إرسال إلى')),
             content: CupertinoTextField(placeholder: t(c, 'Username', 'اسم المستخدم'), onChanged: (v) => name = v.trim()),
             actions: [
               CupertinoDialogAction(onPressed: () => Navigator.pop(c, false), child: Text(t(c, 'Cancel', 'إلغاء'))),

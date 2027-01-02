@@ -100,7 +100,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
 
   Future<void> google() async {
     if (_clientId.isEmpty && _serverId.isEmpty) {
-      toast(context, t(context, 'Google sign-in is not set up yet', 'دخول جوجل لم يتم إعداده بعد'));
+      toast(context, t(context, 'Google sign-in is not set up yet', 'لم يتم إعداد تسجيل الدخول بحساب Google بعد'));
       return;
     }
     await provider('auth/google', googleToken);
@@ -130,7 +130,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
                   onPressed: busy ? null : google,
                   child: busy
                       ? const CupertinoActivityIndicator()
-                      : Text(t(context, 'Continue with Google', 'المتابعة بحساب جوجل'), style: const TextStyle(color: navy))),
+                      : Text(t(context, 'Continue with Google', 'المتابعة بحساب Google'), style: const TextStyle(color: navy))),
               const SizedBox(height: 12),
             ],
             if (appleWorksHere) ...[
@@ -144,7 +144,7 @@ class _WelcomeState extends ConsumerState<Welcome> {
             ],
             CupertinoButton.filled(
                 onPressed: () => _open(context, const SignUp()),
-                child: Text(t(context, 'Sign up with email', 'إنشاء حساب بالإيميل'))),
+                child: Text(t(context, 'Sign up with email', 'إنشاء حساب بالبريد الإلكتروني'))),
             if (online)
               CupertinoButton(
                   onPressed: () => _open(context, Account(ref.read(storeProvider))),

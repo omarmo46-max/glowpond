@@ -10,6 +10,6 @@ class LinkWarning extends StatelessWidget {
   const LinkWarning({super.key});
   @override
   Widget build(BuildContext context) => Text(
-      t(context, '⚠ Shortened link. Open only if you trust the sender.', '⚠ رابط مختصر. لا تفتحه إلا لو تثق في صاحبه.'),
+      t(context, '⚠ Shortened link. Open only if you trust the sender.', '⚠ رابط مختصر. لا تفتحه إلا إذا كنت تثق بصاحبه.'),
       style: const TextStyle(color: yellow, fontSize: 12));
 }

@@ -63,7 +63,7 @@ class _AppIconState extends State<AppIconPage> {
       child: SafeArea(child: Column(children: [
         if (failed)
           Padding(padding: const EdgeInsets.all(12), child: Text(
-              t(context, 'The icon could not be changed on this device.', 'مقدرناش نغير الأيقونة على الجهاز ده.'),
+              t(context, 'The icon could not be changed on this device.', 'تعذر تغيير الأيقونة على هذا الجهاز.'),
               textAlign: TextAlign.center)),
         Expanded(child: GridView.extent(
             maxCrossAxisExtent: 140,
