@@ -38,7 +38,8 @@ class _PondsState extends ConsumerState<Ponds> {
     final list = s.ponds.keys
         .where((p) => p.contains(query) && (filter == 'all' || s.joined.contains(p) == (filter == 'joined')))
         .toList()
-      ..sort();
+      // The ponds you joined come first.
+      ..sort((a, b) => s.joined.contains(a) == s.joined.contains(b) ? a.compareTo(b) : (s.joined.contains(a) ? -1 : 1));
     return CupertinoPageScaffold(
       navigationBar: const CupertinoNavigationBar(middle: Text('Ponds')),
       child: SafeArea(child: ListView(children: [
@@ -74,7 +75,7 @@ class _PondsState extends ConsumerState<Ponds> {
           CupertinoButton(
               child: Text(t(context, 'Create a Pond', 'أنشئ بركة')),
               onPressed: () async {
-                final name = (await ask(context, t(context, 'Pond name', 'اسم المجتمع')))?.toLowerCase();
+                final name = (await ask(context, t(context, 'Pond name', 'اسم البركة')))?.toLowerCase();
                 if (name == null || !context.mounted) return;
                 if (!RegExp(r'^[a-z0-9_]{3,21}$').hasMatch(name)) {
                   return toast(context, t(context, 'Use 3 to 21 letters, numbers or _', 'استخدم من 3 إلى 21 حرفاً إنجليزياً أو رقماً أو _'));

@@ -57,6 +57,17 @@ class UserPage extends ConsumerStatefulWidget {
 class _UserPageState extends ConsumerState<UserPage> {
   Map info = {};
   int giftVisit = 0;
+  var tab = 0; // 0 posts, 1 replies
+  List? replies;
+
+  Future<void> showTab(int v) async {
+    setState(() => tab = v);
+    if (v != 1 || !online) return;
+    await sync(context, () async {
+      final r = await api('users/${widget.name}/comments') as List;
+      if (mounted) setState(() => replies = r);
+    });
+  }
 
   Future<void> openGifts(String name, bool own, {bool send = false}) async {
     await Navigator.push(context, CupertinoPageRoute<void>(builder: (_) => GiftsPage(name, own: own, send: send)));
@@ -203,7 +214,28 @@ class _UserPageState extends ConsumerState<UserPage> {
                           })),
 
                 ]),
-        for (final p in posts) PostCard(p, key: ObjectKey(p)),
+        if (online)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: CupertinoSlidingSegmentedControl<int>(
+                  groupValue: tab,
+                  onValueChanged: (v) => showTab(v!),
+                  children: {0: Text(t(context, 'Posts', 'المنشورات')), 1: Text(t(context, 'Replies', 'الردود'))})),
+        if (tab == 0)
+          for (final p in posts) PostCard(p, key: ObjectKey(p))
+        else if (replies == null)
+          CupertinoButton(onPressed: () => showTab(1), child: Text(t(context, 'Show replies', 'عرض الردود')))
+        else if (replies!.isEmpty)
+          Padding(padding: const EdgeInsets.all(24), child: Text(t(context, 'No replies yet.', 'لا توجد ردود بعد.'), textAlign: TextAlign.center))
+        else
+          for (final c in replies!)
+            CupertinoListTile(
+                title: Text(c['text'], maxLines: 3),
+                subtitle: Text('p/${c['pond']}'),
+                onTap: () => sync(context, () async {
+                      final post = await fetchPost(s, c['postId']);
+                      if (context.mounted) await Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => PostPage(post)));
+                    })),
       ])),
     );
   }

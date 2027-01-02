@@ -310,3 +310,23 @@ test('a sealed capsule hides its words and counts changed minds', async () => {
   const profile = (await call(`users/cap_${run}`, { token: b })).data;
   assert.deepEqual([profile.changedMind, profile.convincedOthers], [0, 0]);
 });
+
+test('replies show in search and on the profile, unless the profile is limited', async () => {
+  const a = await register('fnd'), b = await register('oth');
+  const post = (await call('ponds/gaming/posts', { token: a, body: { text: 'a topic' } })).data;
+  await call(`posts/${post.id}/comments`, { token: a, body: { text: `needle_${run}` } });
+  assert.equal((await call(`search?q=needle_${run}`, { token: b })).data.comments.length, 1);
+  assert.equal((await call(`users/fnd_${run}/comments`, { token: b })).data.length, 1);
+  await call('me/profile-view', { token: a, body: { view: 'none' } });
+  assert.equal((await call(`users/fnd_${run}/comments`, { token: b })).data.length, 0);
+});
+
+test('Arabic search ignores hamza, taa marbuta and tashkeel', async () => {
+  const { FROM, TO, fold } = require('../dist/arabic');
+  assert.equal(FROM.indexOf('\u064B'), TO.length);
+  assert.equal(fold('أَحْمَد فى مدرسة'), 'احمد في مدرسه');
+  const a = await register('arb');
+  await call('ponds/gaming/posts', { token: a, body: { text: `أَحْمَدُ ${run}` } });
+  const found = (await call(`search?q=${encodeURIComponent(`احمد ${run}`)}`, { token: a })).data.posts;
+  assert.equal(found.length, 1);
+});

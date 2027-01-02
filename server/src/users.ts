@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { Auth, Db, str, viewer, convincedGlow } from './core';
+import { Auth, Db, str, viewer, convincedGlow, readable } from './core';
 
 /** A block in either direction hides details; otherwise the owner's choice decides. */
 export async function maySee(db: Db, viewerId: string, owner: { id: string; username: string; profileView: string }) {
@@ -43,6 +43,20 @@ export class UsersApi {
         ...(followers >= 10 && !u.hideFollows ? ['popular'] : []),
       ],
       followers: u.hideFollows ? null : followers, following: u.hideFollows ? null : following, awards, changedMind, convincedOthers, glow: (glow._sum.value ?? 0) + (commentGlow._sum.value ?? 0) + extra };
+  }
+
+  /** This person's latest replies, only where the viewer may see the profile and the post. */
+  @Get('users/:name/comments')
+  async comments(@Req() r: any, @Param('name') name: string) {
+    const u = await this.db.user.findUnique({ where: { username: name.toLowerCase() } });
+    if (!u || u.deleteAt || u.pausedAt) throw new NotFoundException('No such user');
+    const me = await viewer(this.db, r);
+    if (!(await maySee(this.db, me, u))) return [];
+    const rows = await this.db.comment.findMany({
+      where: { authorId: u.id, deleted: false, post: { AND: [await readable(this.db, me)], removed: null, archivedAt: null } },
+      orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, text: true, postId: true, createdAt: true, post: { select: { pondId: true } } },
+    });
+    return rows.map(({ post, ...c }) => ({ ...c, pond: post.pondId }));
   }
 
   @Post('me/profile-view') @UseGuards(Auth)

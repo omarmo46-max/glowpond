@@ -59,7 +59,8 @@ class _SearchState extends ConsumerState<Search> {
     ask();
   }
   Map? remote; // server results for the current words
-  var kind = 0; // 0 all, 1 posts, 2 ponds, 3 people
+  var kind = 0; // 0 all, 1 posts, 2 ponds, 3 people, 4 comments
+  var failed = false;
   final box = TextEditingController();
 
   void remember(String words) {
@@ -79,15 +80,23 @@ class _SearchState extends ConsumerState<Search> {
   /// Asks the server shortly after typing stops, and ignores late answers.
   void ask() {
     wait?.cancel();
-    setState(() => remote = null);
+    setState(() {
+      remote = null;
+      failed = false;
+    });
     if (!online || q.length < 2) return;
-    wait = Timer(const Duration(milliseconds: 400), () => sync(context, () async {
-          final words = q, where = pond, range = dates;
-          // The server takes 50 characters at most; a longer paste searches its start.
-          final term = words.length > 50 ? words.substring(0, 50) : words;
-          final r = await api('search?q=${Uri.encodeQueryComponent(term)}${where == null ? '' : '&pond=$where'}$range') as Map;
-          if (mounted && words == q && where == pond && range == dates) setState(() => remote = r);
-        }));
+    wait = Timer(const Duration(milliseconds: 400), () async {
+      final words = q, where = pond, range = dates;
+      bool current() => mounted && words == q && where == pond && range == dates;
+      await sync(context, () async {
+        // The server takes 50 characters at most; a longer paste searches its start.
+        final term = words.length > 50 ? words.substring(0, 50) : words;
+        final r = await api('search?q=${Uri.encodeQueryComponent(term)}${where == null ? '' : '&pond=$where'}$range') as Map;
+        if (current()) setState(() => remote = r);
+      });
+      // No answer for the words still in the box: offer another try.
+      if (current() && remote == null) setState(() => failed = true);
+    });
   }
 
   @override
@@ -102,9 +111,15 @@ class _SearchState extends ConsumerState<Search> {
 
   List<Widget> serverResults() {
     final r = remote;
+    if (failed) return [CupertinoButton(onPressed: ask, child: Text(t(context, 'Retry', 'إعادة المحاولة')))];
     if (r == null) return [if (q.length >= 2) const Padding(padding: EdgeInsets.all(24), child: CupertinoActivityIndicator())];
     final s = ref.read(storeProvider);
     final posts = (r['posts'] as List).where((p) => !s.blocked.contains(p['author'])).toList();
+    final comments = ((r['comments'] ?? []) as List).where((c) => !s.blocked.contains(c['author'])).toList();
+    Future<void> openPost(String id) => sync(context, () async {
+          final post = await fetchPost(s, id);
+          if (mounted) open(PostPage(post));
+        });
     return [
       for (final String name in kind == 0 || kind == 2 ? r['ponds'] : const [])
         CupertinoListTile(title: Text('p/$name'), trailing: const CupertinoListTileChevron(), onTap: () => open(PondPage(name))),
@@ -119,8 +134,14 @@ class _SearchState extends ConsumerState<Search> {
                   final post = await fetchPost(s, p['id']);
                   if (mounted) open(PostPage(post));
                 })),
-      if ((kind == 1 && posts.isEmpty) || (kind == 2 && (r['ponds'] as List).isEmpty) || (kind == 3 && (r['users'] as List).isEmpty) ||
-          (kind == 0 && posts.isEmpty && (r['ponds'] as List).isEmpty && (r['users'] as List).isEmpty))
+      for (final c in kind == 0 || kind == 4 ? comments : const [])
+        CupertinoListTile(
+            leading: const Icon(CupertinoIcons.chat_bubble),
+            title: Text(c['text'], maxLines: 2),
+            subtitle: Text('p/${c['pond']} · ${c['author']}'),
+            onTap: () => openPost(c['postId'])),
+      if ((kind == 4 && comments.isEmpty) || (kind == 1 && posts.isEmpty) || (kind == 2 && (r['ponds'] as List).isEmpty) || (kind == 3 && (r['users'] as List).isEmpty) ||
+          (kind == 0 && comments.isEmpty && posts.isEmpty && (r['ponds'] as List).isEmpty && (r['users'] as List).isEmpty))
         const Center(child: Bloop(mood: Mood.surprised)),
     ];
   }
@@ -222,6 +243,7 @@ class _SearchState extends ConsumerState<Search> {
             children: {
               0: Text(t(context, 'All', 'الكل')), 1: Text(t(context, 'Posts', 'منشورات')),
               2: Text(t(context, 'Ponds', 'برك')), 3: Text(t(context, 'People', 'أشخاص')),
+              4: Text(t(context, 'Replies', 'الردود')),
             },
           ),
         Wrap(children: [
