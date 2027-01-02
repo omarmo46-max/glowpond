@@ -297,7 +297,7 @@ class _GiftsPageState extends State<GiftsPage> {
                             Text(t(context, _names[g['id']]?.$1 ?? g['id'], _names[g['id']]?.$2 ?? g['id']), style: const TextStyle(fontSize: 12)),
                             Text(
                                 sending && g['locked']
-                                    ? '🔒 ${levels.lastWhere((l) => g['need'] >= l.$1).$2} · ${g['need']} Glow'
+                                    ? '🔒 ${levelName(context, levels.lastIndexWhere((l) => g['need'] >= l.$1))} · ${g['need']} Glow'
                                     : '× ${g['received']}',
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(fontSize: 10)),

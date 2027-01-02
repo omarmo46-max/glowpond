@@ -90,7 +90,7 @@ class StylePicker extends ConsumerWidget {
         ]),
         CupertinoListSection.insetGrouped(header: Text(t(context, 'Avatar frame', 'إطار الأفاتار')), children: [
           for (var i = 0; i < levels.length; i++)
-            option(Text(i == 0 ? t(context, 'No frame', 'بدون إطار') : levels[i].$2, style: TextStyle(color: i == 0 ? null : levels[i].$3)),
+            option(Text(i == 0 ? t(context, 'No frame', 'بدون إطار') : levelName(context, i), style: TextStyle(color: i == 0 ? null : levels[i].$3)),
                 s.frame == i, levels[i].$1, () => save(s.nameFx, i)),
         ]),
       ])),

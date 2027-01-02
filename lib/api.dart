@@ -1,4 +1,3 @@
-import 'account.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:convert';
@@ -34,6 +33,7 @@ Future<void> _saveAccounts(Map<String, String> all) => _vault.write(key: 'accoun
 Future<void> switchAccount(Store s, String? name) async {
   final token = name == null ? null : (await savedAccounts())[name];
   _clear(s);
+  await _vault.delete(key: 'last_user');
   if (token == null) {
     await _vault.delete(key: 'token');
     return;
@@ -47,6 +47,7 @@ Future<void> switchAccount(Store s, String? name) async {
 Future<void> signOut(Store s) async {
   if (online) {
     await _vault.delete(key: 'token');
+    await _vault.delete(key: 'last_user');
     if (s.user != null) await _saveAccounts((await savedAccounts())..remove(s.user));
   }
   _clear(s);
@@ -69,6 +70,7 @@ void _clear(Store s) {
     s.hiddenIds.clear();
     s.followedPosts.clear();
     s.moreChoices.clear();
+    s.recentSearches.clear();
   });
 }
 
@@ -91,6 +93,7 @@ String errorText(BuildContext c, Object e) {
       401 => t(c, 'Please sign in again.', 'سجّل الدخول من جديد.'),
       403 => t(c, 'You are not allowed to do that.', 'غير مسموح لك بهذا الإجراء.'),
       404 => t(c, 'This is no longer available.', 'لم يعد هذا المحتوى متاحاً.'),
+      413 => t(c, 'That file is too large.', 'هذا الملف أكبر من المسموح.'),
       409 => t(c, 'That is already taken.', 'هذا مستخدَم من قبل.'),
       _ => t(c, 'Check what you entered and try again.', 'راجع البيانات وحاول مرة أخرى.'),
     };
@@ -188,6 +191,10 @@ Future<void> reload(Store s, {bool keep = false}) async {
   } catch (e) {
     debugPrint('$e');
     s.failed = true;
+    // Opened without a connection: someone who is signed in must not land on the welcome screen.
+    if (s.user == null && await _vault.read(key: 'token') != null) {
+      s.user = await _vault.read(key: 'last_user');
+    }
     s.offline = RegExp('SocketException|ClientException|TimeoutException').hasMatch('$e');
   }
   s.change(() => s.loading = false);
@@ -224,6 +231,7 @@ Future<void> loadAll(Store s, {bool keep = false}) async {
     try {
       final me = await api('me');
       user = me['username'];
+      await _vault.write(key: 'last_user', value: user);
       admin = me['admin'] == true;
       verified = me['verified'] != false;
       joined = List<String>.from(me['ponds']);
@@ -326,49 +334,9 @@ Future<void> loadComments(Store s, Post post) async {
   });
 }
 
-class Account extends StatefulWidget {
-  const Account(this.store, {super.key});
-  final Store store;
-  @override
-  State<Account> createState() => _AccountState();
-}
-
-class _AccountState extends State<Account> {
-  final email = TextEditingController(), password = TextEditingController(), code = TextEditingController();
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
-        navigationBar: const CupertinoNavigationBar(middle: Text('Log in')),
-        child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
-          CupertinoTextField(controller: email, placeholder: 'Email'),
-          const SizedBox(height: 12),
-          CupertinoTextField(controller: password, placeholder: 'Password', obscureText: true),
-          const SizedBox(height: 12),
-          // Without this, accounts with two-step sign-in cannot log in at all.
-          CupertinoTextField(controller: code, placeholder: t(context, 'Two-factor code (if on)', 'رمز التحقق بخطوتين (إن كان مفعّلاً)')),
-          CupertinoButton(
-              onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const ForgotPassword())),
-              child: Text(t(context, 'Forgot password?', 'نسيت كلمة المرور؟'))),
-          const SizedBox(height: 16),
-          CupertinoButton.filled(
-              onPressed: () => sync(context, () async {
-                    await signIn('auth/login', {'email': email.text.trim(), 'password': password.text, 'totp': code.text.trim()}, widget.store);
-                    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-                  }),
-              child: const Text('Log in')),
-        ])),
-      );
-}
-
 Future<void> signIn(String path, Object body, Store s) async {
   final r = await api(path, body);
+  await _vault.delete(key: 'last_user');
   await _vault.write(key: 'token', value: r['token']);
   await loadAll(s);
 }
@@ -386,28 +354,35 @@ Future<String?> uploadImage({Future<Uint8List?> Function(Uint8List)? edit}) asyn
   return uploadBytes(bytes);
 }
 
-Future<String> uploadBytes(Uint8List bytes) async {
-  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media'))
+/// One path for every upload, so errors read the same everywhere.
+Future<String> _upload(String path, Uint8List bytes, Duration limit) async {
+  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/$path'))
     ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
     ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'upload'));
-  final res = await http.Response.fromStream(await req.send().timeout(const Duration(seconds: 30)));
-  final data = jsonDecode(res.body);
-  if (res.statusCode >= 400) throw Exception(data['message']);
-  return data['name'];
+  final res = await http.Response.fromStream(await req.send().timeout(limit));
+  if (res.statusCode == 401) {
+    await _vault.delete(key: 'token');
+    onExpired?.call();
+  }
+  dynamic data;
+  try {
+    data = jsonDecode(res.body);
+  } on FormatException {
+    // A proxy error page is not JSON.
+    throw ApiError(res.statusCode >= 400 ? res.statusCode : 502, '');
+  }
+  if (res.statusCode >= 400) throw ApiError(res.statusCode, data is Map ? '${data['message']}' : '');
+  return data['name'] as String;
 }
+
+Future<String> uploadBytes(Uint8List bytes) => _upload('media', bytes, const Duration(seconds: 30));
 
 /// Picks a clip of up to a minute and uploads it.
 Future<String?> uploadVideo() async {
   final file = await ImagePicker().pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 1));
   if (file == null) return null;
-  if (await file.length() > 30 * 1024 * 1024) throw Exception('Video must be under 30 MB');
-  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media/video'))
-    ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
-    ..files.add(http.MultipartFile.fromBytes('file', await file.readAsBytes(), filename: 'upload'));
-  final res = await http.Response.fromStream(await req.send().timeout(const Duration(minutes: 3)));
-  final data = jsonDecode(res.body);
-  if (res.statusCode >= 400) throw Exception(data['message']);
-  return data['name'];
+  if (await file.length() > 30 * 1024 * 1024) throw ApiError(413, 'Video must be under 30 MB');
+  return _upload('media/video', await file.readAsBytes(), const Duration(minutes: 3));
 }
 
 /// A small square preview, for poll options.
@@ -589,12 +564,4 @@ Future<void> changePassword(String current, String next) async {
 }
 
 /// Uploads a PDF or text file and returns its stored name.
-Future<String> uploadDocument(Uint8List bytes) async {
-  final req = http.MultipartRequest('POST', Uri.parse('$apiUrl/media/file'))
-    ..headers['authorization'] = 'Bearer ${await _vault.read(key: 'token')}'
-    ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'upload'));
-  final res = await http.Response.fromStream(await req.send().timeout(const Duration(minutes: 1)));
-  final data = jsonDecode(res.body);
-  if (res.statusCode >= 400) throw Exception(data['message']);
-  return data['name'];
-}
+Future<String> uploadDocument(Uint8List bytes) => _upload('media/file', bytes, const Duration(minutes: 1));

@@ -1,3 +1,4 @@
+import 'search_page.dart';
 import 'linked.dart';
 import 'app_lock.dart';
 import 'tools.dart';

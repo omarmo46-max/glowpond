@@ -9,6 +9,10 @@ import 'theme.dart';
 
 const levels = [(0, 'Egg', teal), (10, 'Tadpole', violet), (50, 'Froglet', pink), (200, 'Night Frog', yellow), (1000, 'Legend of the Pond', CupertinoColors.white)];
 
+/// The level's name in the app's language.
+String levelName(BuildContext c, int i) =>
+    t(c, levels[i].$2, const ['بيضة', 'شرغوف', 'ضفدع صغير', 'ضفدع الليل', 'أسطورة البركة'][i]);
+
 /// A water ring that spreads whenever [value] changes.
 class Ripple extends StatelessWidget {
   const Ripple(this.value, {super.key, required this.child});
@@ -68,8 +72,8 @@ class _ProgressState extends State<Progress> {
             border: Border.all(width: 6, color: levels[at].$3)),
         child: Avatar(s.avatar, size: 100, photo: s.photo, name: s.user),
       ),
-      Image.asset('assets/art/level_$at.webp', width: 96, height: 96, semanticLabel: levels[at].$2),
-      Text('${levels[at].$2}, Glow $glow'),
+      Image.asset('assets/art/level_$at.webp', width: 96, height: 96, semanticLabel: levelName(context, at)),
+      Text('${levelName(context, at)}, Glow $glow'),
       if (next != null) Container(
         height: 8, width: 220, margin: const EdgeInsets.all(8),
         alignment: AlignmentDirectional.centerStart,

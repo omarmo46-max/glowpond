@@ -135,6 +135,7 @@ class Store extends ChangeNotifier {
   final muted = <String>{}; // words
   final mutedPonds = <String>{};
   final searches = <String>{}; // saved search words
+  final recentSearches = <String>{}; // newest last
   final replies = <String>{}; // quick replies
   String get tapSound => flags.contains('tap:bloop') ? 'bloop' : 'drop';
   final read = <String>{}; // ids of opened posts

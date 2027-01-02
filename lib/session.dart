@@ -1,3 +1,4 @@
+import 'fields.dart';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
@@ -82,9 +83,9 @@ class _ChangePasswordState extends State<ChangePassword> {
   Widget build(BuildContext context) => CupertinoPageScaffold(
         navigationBar: CupertinoNavigationBar(middle: Text(t(context, 'Change password', 'تغيير كلمة المرور'))),
         child: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
-          CupertinoTextField(controller: current, obscureText: true, placeholder: t(context, 'Current password', 'كلمة المرور الحالية')),
+          PasswordField(controller: current, placeholder: t(context, 'Current password', 'كلمة المرور الحالية')),
           const SizedBox(height: 12),
-          CupertinoTextField(controller: next, obscureText: true, placeholder: t(context, 'New password (8+)', 'كلمة المرور الجديدة (8+)')),
+          PasswordField(controller: next, placeholder: t(context, 'New password (8+)', 'كلمة المرور الجديدة (8+)')),
           const SizedBox(height: 16),
           CupertinoButton.filled(onPressed: busy ? null : save, child: Text(t(context, 'Save', 'حفظ'))),
         ])),
