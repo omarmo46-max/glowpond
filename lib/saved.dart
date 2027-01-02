@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'blocked.dart';
 import 'bloop.dart';
 import 'theme.dart';
 
@@ -75,8 +76,11 @@ class _SavedState extends State<SavedMessages> {
             ? const Center(child: Bloop(mood: Mood.sleepy))
             : ListView(children: [
                 for (var i = 0; i < list.length; i++)
-                  SavedRow(list[i], onRemove: () {
-                    setState(() => list.removeAt(i));
+                  SavedRow(list[i], onRemove: () async {
+                    // This is the only copy, so ask first.
+                    final line = list[i];
+                    if (!await sure(context, t(context, 'Remove this saved message?', 'إزالة هذه الرسالة المحفوظة؟'), t(context, 'Remove', 'إزالة')) || !mounted) return;
+                    setState(() => list.remove(line));
                     keepMessages(widget.user, list);
                   }),
               ])),

@@ -21,6 +21,7 @@ class _InboxState extends State<Inbox> {
   int? quietFrom, quietTo; // UTC minutes
   final keywords = TextEditingController();
   var keywordsSaved = false;
+  var loaded = false;
 
   @override
   void dispose() {
@@ -76,6 +77,7 @@ class _InboxState extends State<Inbox> {
         final p = await api('me/scheduled') as List;
         if (!mounted) return;
         setState(() {
+          loaded = true;
           notices = n['items'];
           muted = Set<String>.from(n['muted']);
           scheduled = p;
@@ -101,6 +103,39 @@ class _InboxState extends State<Inbox> {
             title: Text(t(context, 'Invites', 'الدعوات')),
             trailing: const CupertinoListTileChevron(),
             onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const CoauthorInvites()))),
+        // What arrived comes first; the settings follow.
+        if (loaded && notices.isEmpty && scheduled.isEmpty)
+          Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(t(context, 'No notifications yet.', 'لا توجد إشعارات بعد.'), textAlign: TextAlign.center)),
+        for (final (kind, actors) in groupNotices(notices))
+          CupertinoListTile(
+              title: Text('${kinds[kind] ?? kind} (${actors.length})'),
+              // The weekly summary is about you, so it names nobody.
+              subtitle: Text(kind == 'week' ? t(context, 'Your week is ready. Tap to see it.', 'ملخص أسبوعك جاهز. اضغط لعرضه.') : actorsLine(actors)),
+              trailing: kind == 'invite' || kind == 'week' ? const CupertinoListTileChevron() : null,
+              onTap: kind != 'invite' && kind != 'week'
+                  ? null
+                  : () => Navigator.of(context).push(CupertinoPageRoute<void>(
+                      builder: (_) => kind == 'invite' ? const CoauthorInvites() : const WeekPage()))),
+        if (scheduled.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Scheduled', 'المجدولة'))),
+        for (final p in scheduled)
+          CupertinoListTile(
+              title: Text(p['text']),
+              subtitle: Text('p/${p['pondId']} · ${DateTime.parse(p['createdAt']).toLocal().toString().substring(0, 16)}'),
+              trailing: CupertinoButton(
+                  child: Text(t(context, 'Cancel', 'إلغاء')),
+                  onPressed: () async {
+                    if (!await sure(context, t(context, 'Cancel this scheduled post?', 'هل تريد إلغاء المنشور المجدول؟'), t(context, 'Delete it', 'احذفه'))) return;
+                    if (!context.mounted) return;
+                    await sync(context, () async {
+                      await api('me/scheduled/${p['id']}/cancel', {});
+                      await load();
+                    });
+                  })),
+        Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 24, 16, 4),
+            child: Text(t(context, 'Notification settings', 'إعدادات الإشعارات'), style: const TextStyle(fontWeight: FontWeight.w700))),
         CupertinoButton(
             onPressed: () => pauseNotices(context), child: Text(t(context, 'Pause notifications', 'إيقاف الإشعارات مؤقتاً'))),
         CupertinoListTile(
@@ -134,31 +169,6 @@ class _InboxState extends State<Inbox> {
                   onChanged: (on) {
                     setState(() => on ? muted.remove(k.key) : muted.add(k.key));
                     sync(context, () => api('me/muted', {'muted': muted.toList()}));
-                  })),
-        for (final (kind, actors) in groupNotices(notices))
-          CupertinoListTile(
-              title: Text('${kinds[kind] ?? kind} (${actors.length})'),
-              // The weekly summary is about you, so it names nobody.
-              subtitle: Text(kind == 'week' ? t(context, 'Your week is ready. Tap to see it.', 'ملخص أسبوعك جاهز. اضغط لعرضه.') : actorsLine(actors)),
-              trailing: kind == 'invite' || kind == 'week' ? const CupertinoListTileChevron() : null,
-              onTap: kind != 'invite' && kind != 'week'
-                  ? null
-                  : () => Navigator.of(context).push(CupertinoPageRoute<void>(
-                      builder: (_) => kind == 'invite' ? const CoauthorInvites() : const WeekPage()))),
-        if (scheduled.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(t(context, 'Scheduled', 'المجدولة'))),
-        for (final p in scheduled)
-          CupertinoListTile(
-              title: Text(p['text']),
-              subtitle: Text('p/${p['pondId']} · ${DateTime.parse(p['createdAt']).toLocal().toString().substring(0, 16)}'),
-              trailing: CupertinoButton(
-                  child: Text(t(context, 'Cancel', 'إلغاء')),
-                  onPressed: () async {
-                    if (!await sure(context, t(context, 'Cancel this scheduled post?', 'هل تريد إلغاء المنشور المجدول؟'), t(context, 'Delete it', 'احذفه'))) return;
-                    if (!context.mounted) return;
-                    await sync(context, () async {
-                      await api('me/scheduled/${p['id']}/cancel', {});
-                      await load();
-                    });
                   })),
       ])),
     );
