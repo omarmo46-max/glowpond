@@ -12,13 +12,14 @@ String timeLeft(DateTime at, DateTime now) {
   return d.inDays > 0 ? '${d.inDays}d ${d.inHours % 24}h' : '${d.inHours}h ${d.inMinutes % 60}m';
 }
 
-Future<String?> _ask(BuildContext context, String title, [String initial = '']) {
+/// [limit] matches what the server accepts for the field being edited.
+Future<String?> _ask(BuildContext context, String title, [String initial = '', int limit = 2000]) {
   final field = TextEditingController(text: initial);
   return showCupertinoDialog<String>(
       context: context,
       builder: (d) => CupertinoAlertDialog(
             title: Text(title),
-            content: CupertinoTextField(controller: field, minLines: 1, maxLines: 6, maxLength: 2000),
+            content: CupertinoTextField(controller: field, minLines: 1, maxLines: 6, maxLength: limit),
             actions: [
               CupertinoDialogAction(onPressed: () => Navigator.pop(d), child: Text(t(d, 'Cancel', 'إلغاء'))),
               CupertinoDialogAction(onPressed: () => Navigator.pop(d, field.text.trim()), child: Text(t(d, 'Save', 'حفظ'))),
@@ -78,12 +79,14 @@ class _HubState extends State<PondHub> {
   }
 
   Future<void> addEvent() async {
-    final title = await _ask(context, t(context, 'Event name, empty to remove', 'اسم الحدث، فارغ للإزالة'));
+    final title = await _ask(context, t(context, 'Event name, empty to remove', 'اسم الحدث، فارغ للإزالة'), '', 100);
     if (title == null || !mounted) return;
     if (title.isEmpty) return save({'eventTitle': ''});
     final days = await _ask(context, t(context, 'Starts in how many days?', 'بعد كم يوماً يبدأ؟'), '1');
-    final n = int.tryParse(days ?? '');
-    if (n == null || n < 1 || n > 365 || !mounted) return;
+    if (days == null || !mounted) return;
+    final n = int.tryParse(days);
+    // Say why nothing was saved.
+    if (n == null || n < 1 || n > 365) return toast(context, t(context, 'Enter a number from 1 to 365', 'اكتب رقماً من 1 إلى 365'));
     await save({'eventTitle': title, 'eventAt': DateTime.now().add(Duration(days: n)).toUtc().toIso8601String()});
   }
 
@@ -139,7 +142,7 @@ class _HubState extends State<PondHub> {
                       () => edit('minGlow', t(context, 'Minimum Glow', 'أقل توهج'), '${i['minGlow']}')),
                   button(t(context, 'Set event', 'حدد حدثاً'), addEvent),
                   button(t(context, 'Invite someone', 'ادعُ شخصاً'), () async {
-                    final name = await _ask(context, t(context, 'Username', 'اسم المستخدم'));
+                    final name = await _ask(context, t(context, 'Username', 'اسم المستخدم'), '', 20);
                     if (name == null || name.trim().isEmpty || !context.mounted) return;
                     await sync(context, () async {
                       await api('ponds/${widget.pond}/invite', {'username': name.trim()});

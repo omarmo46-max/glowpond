@@ -115,7 +115,8 @@ export class PondApi {
     const staff = !!me && !me.banned && me.role !== 'MEMBER';
     if (pond.private && (!me || me.banned)) throw new ForbiddenException('This pond is private');
     // Top members by votes on their posts in this pond.
-    const posts = await this.db.post.findMany({ where: { pondId: name, removed: null, archivedAt: null }, orderBy: { createdAt: 'desc' }, take: 500, select: { author: { select: { username: true } }, votes: { select: { value: true } } } });
+    // Paused and deleted accounts stay hidden here too, and scheduled posts do not count yet.
+    const posts = await this.db.post.findMany({ where: { pondId: name, removed: null, archivedAt: null, createdAt: { lte: new Date() }, author: { deleteAt: null, pausedAt: null } }, orderBy: { createdAt: 'desc' }, take: 500, select: { author: { select: { username: true } }, votes: { select: { value: true } } } });
     const glow = new Map<string, number>();
     for (const p of posts) glow.set(p.author.username, (glow.get(p.author.username) ?? 0) + p.votes.reduce((s, v) => s + v.value, 0));
     const top = [...glow].filter(([, g]) => g > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([username, g]) => ({ username, glow: g }));
