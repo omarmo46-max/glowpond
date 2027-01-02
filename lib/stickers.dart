@@ -18,8 +18,13 @@ const _arabic = {
   'dice': 'نرد', 'beach': 'بحر مصيف', 'boxer': 'ملاكم', 'chef': 'شيف طباخ', 'flex': 'عضلات', 'king': 'ملك', 'nope': 'لا رفض', 'rage': 'غضب', 'run': 'جري',
 };
 
+/// Arabic words for the first half: the character or the set.
+const _arabicKind = {'frog': 'ضفدع ضفادع', 'cat': 'قطة قطط', 'ghost': 'شبح أشباح', 'food': 'أكل طعام', 'game': 'لعبة ألعاب'};
+
 bool stickerMatches(String name, String query) =>
-    name.contains(query) || (_arabic[name.split('_').last]?.contains(query) ?? false);
+    name.contains(query) ||
+    (_arabic[name.split('_').last]?.contains(query) ?? false) ||
+    (_arabicKind[name.split('_').first]?.contains(query) ?? false);
 
 class Sticker extends StatelessWidget {
   const Sticker(this.name, {super.key, this.size = 90});
