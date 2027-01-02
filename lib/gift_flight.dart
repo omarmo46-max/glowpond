@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' show lerpDouble;
 import 'package:flutter/cupertino.dart';
+import 'gift_fx.dart';
 import 'theme.dart';
 
 const _colors = [Color(0xFFFF3366), Color(0xFFFFC400), Color(0xFF00D4FF), Color(0xFF7C4DFF), Color(0xFF00E676), Color(0xFFFF6D00)];
@@ -43,6 +44,8 @@ class _FlightState extends State<_Flight> with SingleTickerProviderStateMixin {
       if (!landed && run.value >= _land) {
         _arrive();
         Haptics.mediumImpact();
+        // Each gift finishes with its own shape, motion and colours, from the counter.
+        giftBurst(context, widget.gift, at: widget.to);
       }
     });
     run.forward().whenComplete(widget.onDone);
@@ -164,27 +167,6 @@ class _Show extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 6 * (1 - r) + 1
             ..color = _colors[ring * 2].withValues(alpha: (1 - r) * fade));
-    }
-    final random = Random(7);
-    for (var i = 0; i < 90; i++) {
-      final a = random.nextDouble() * 2 * pi, reach = 40 + random.nextDouble() * 190;
-      final at = target + Offset(cos(a), sin(a)) * (reach * out) + Offset(0, 130 * k * k);
-      final paint = Paint()..color = _colors[i % _colors.length].withValues(alpha: fade);
-      final size = 4 + random.nextDouble() * 6;
-      switch (i % 3) {
-        case 0:
-          c.drawPath(_star(at, size * 1.3, a + k * 6), paint);
-        case 1:
-          // Tumbling confetti.
-          c.save();
-          c.translate(at.dx, at.dy);
-          c.rotate(a + k * 12);
-          c.drawRect(Rect.fromCenter(center: Offset.zero, width: size * 1.8, height: size * .8 * cos(k * 14 + i).abs()), paint);
-          c.restore();
-        default:
-          // Firework streaks pointing away from the centre.
-          c.drawLine(at, at - Offset(cos(a), sin(a)) * (size * 3 * (1 - k)), paint..strokeWidth = 3..strokeCap = StrokeCap.round);
-      }
     }
   }
 

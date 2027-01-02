@@ -35,7 +35,8 @@ const _effects = <String, (_Shape, _Move, List<int>, int)>{
 };
 
 /// A full-screen effect for a gift. Every gift has its own shape, motion and colours.
-void giftBurst(BuildContext context, String gift) {
+/// With [at], it bursts from that point and leaves the gift picture out.
+void giftBurst(BuildContext context, String gift, {Offset? at}) {
   if (still(context)) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
@@ -49,9 +50,9 @@ void giftBurst(BuildContext context, String gift) {
                   duration: const Duration(milliseconds: 1800),
                   onEnd: () => entry.remove(),
                   builder: (_, v, art) => Stack(alignment: Alignment.center, children: [
-                        Positioned.fill(child: CustomPaint(painter: _Burst(v, effect))),
+                        Positioned.fill(child: CustomPaint(painter: _Burst(v, effect, at))),
                         // The gift pops in at the centre, then fades with the effect.
-                        Opacity(
+                        if (at == null) Opacity(
                             opacity: v < .75 ? 1 : ((1 - v) * 4).clamp(0.0, 1.0),
                             child: Transform.scale(scale: Curves.elasticOut.transform(min(1.0, v * 1.8)), child: art)),
                       ]),
@@ -60,7 +61,8 @@ void giftBurst(BuildContext context, String gift) {
 }
 
 class _Burst extends CustomPainter {
-  _Burst(this.v, this.effect);
+  _Burst(this.v, this.effect, this.origin);
+  final Offset? origin;
   final double v;
   final (_Shape, _Move, List<int>, int) effect;
 
@@ -68,7 +70,7 @@ class _Burst extends CustomPainter {
   void paint(Canvas c, Size s) {
     final (shape, move, colors, count) = effect;
     final fade = (v < .7 ? 1.0 : (1 - v) / .3).clamp(0.0, 1.0);
-    final mid = s.center(Offset.zero);
+    final mid = origin ?? s.center(Offset.zero);
     // The same seed on every frame keeps each particle on its own path.
     final random = Random(count * 31 + shape.index * 7 + move.index);
     final out = Curves.easeOut.transform(v);
