@@ -1,6 +1,5 @@
 import 'dart:math';
 import 'package:flutter/cupertino.dart';
-import 'motion.dart';
 import 'theme.dart';
 
 /// A full-screen burst for a gift. The gift decides the style, so each looks different.

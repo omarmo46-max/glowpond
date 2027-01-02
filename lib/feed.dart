@@ -937,7 +937,6 @@ class _PostPageState extends ConsumerState<PostPage> {
             child: CupertinoTextField(
               controller: input,
               enabled: !widget.post.locked,
-              placeholder: t(context, 'Join the conversation', 'انضم للمحادثة'),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(28), border: Border.all(color: CupertinoColors.systemGrey.withValues(alpha: .4))),
@@ -965,7 +964,7 @@ class _PostPageState extends ConsumerState<PostPage> {
                   child: const Icon(CupertinoIcons.smiley, semanticLabel: 'Stickers')),
               placeholder: widget.post.locked
                   ? t(context, 'Comments are locked', 'التعليقات مقفلة')
-                  : t(context, 'Add a comment (long-press one for options)', 'أضف تعليقاً (اضغط مطولاً للخيارات)'),
+                  : t(context, 'Join the conversation', 'انضم للمحادثة'),
               onSubmitted: (_) => submit(),
             ),
           ),
