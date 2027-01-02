@@ -22,6 +22,7 @@ import 'draft.dart';
 import 'edit.dart';
 import 'stickers.dart';
 import 'style.dart';
+import 'suggested.dart';
 import 'effects.dart';
 import 'extras.dart';
 import 'game.dart';
@@ -150,6 +151,7 @@ class _FeedState extends ConsumerState<Feed> {
           refreshIndicatorExtent: 70,
           onRefresh: () async {
             Haptics.mediumImpact();
+            ref.invalidate(suggestedPonds);
             if (online) await reload(s, keep: true);
           },
           builder: (_, mode, pulled, trigger, extent) => ClipRect(
@@ -203,6 +205,8 @@ class _FeedState extends ConsumerState<Feed> {
             for (final (i, p) in posts.indexed) ...[
               if (i == 4) const AdSlot('feed', key: ValueKey('feed-ad')),
               Appear(p, key: ValueKey<Object>(p.id ?? p), child: Press(child: PostCard(p))),
+              // After the second post, or after the only one.
+              if (!following && i == (posts.length > 1 ? 1 : 0)) const SuggestedPonds(key: ValueKey('suggested-ponds')),
             ],
             if (s.cursor != null)
               CupertinoButton(

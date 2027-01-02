@@ -43,6 +43,19 @@ export class PondApi {
     return { ok: true };
   }
 
+  /** Ponds worth joining: the busiest ones this person is not in (or banned from). */
+  @Get('ponds/suggested') @UseGuards(Auth)
+  async suggested(@Req() r: any) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: r.userId } });
+    const age = Math.floor((Date.now() - u.birthDate.getTime()) / (365.25 * 864e5));
+    const list = await this.db.pond.findMany({
+      where: { name: { not: '~me' }, private: false, closed: false, minAge: { lte: age }, members: { none: { userId: r.userId } } },
+      orderBy: [{ members: { _count: 'desc' } }, { name: 'asc' }], take: 10,
+      select: { name: true, rules: true, _count: { select: { members: { where: { banned: false } } } } },
+    });
+    return list.map((p) => ({ name: p.name, about: p.rules.slice(0, 140), members: p._count.members }));
+  }
+
   @Get('ponds')
   async list() {
     return (await this.db.pond.findMany({ where: { name: { not: PROFILE } }, orderBy: { name: 'asc' } })).map((p) => ({ name: p.name, rules: p.rules }));

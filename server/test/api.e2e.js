@@ -231,3 +231,11 @@ test('blocks apply to follow and search', async () => {
   assert.deepEqual((await call(`search?q=fa_${run}`, { token: b })).data.users, []);
   assert.deepEqual((await call(`search?q=fb_${run}`, { token: a })).data.users, []);
 });
+
+test('suggested ponds leave out the ones already joined', async () => {
+  const a = await register('sg');
+  const name = `sg${run}`.slice(0, 21);
+  await call('ponds', { token: a, body: { name } });
+  const mine = (await call('ponds/suggested', { token: a })).data;
+  assert.ok(Array.isArray(mine) && !mine.some((p) => p.name === name));
+});
